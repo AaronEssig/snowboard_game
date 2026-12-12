@@ -178,6 +178,17 @@ export class Course {
     return h;
   }
 
+  /**
+   * Normale nur aus dem Stück hinter z (einseitig). Auf einer Schanze: so zählt kurz vor der Kante
+   * nicht schon die abfallende Rückseite mit, die sonst den Absprung nach unten knickt.
+   */
+  normalBack(x: number, z: number, out: THREE.Vector3) {
+    const e = 0.08;
+    const hx = this.ground(x + e, z - e) - this.ground(x - e, z - e);
+    const hz = this.ground(x, z) - this.ground(x, z - 2 * e);
+    return out.set(-hx, 2 * e, -hz).normalize();
+  }
+
   normal(x: number, z: number, out: THREE.Vector3) {
     const e = 0.08;
     const hx = this.ground(x + e, z) - this.ground(x - e, z);

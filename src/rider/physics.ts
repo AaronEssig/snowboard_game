@@ -6,6 +6,8 @@ import { G, SUBSTEP, BoardTier } from '../config';
 import { Course, Rail, railClosest, railPoint } from '../world/course';
 import { PIPE_DIM, SurfTag } from '../world/features';
 
+/** so lange nach dem Verlassen der Schanzenfläche gilt man noch als "an der Kante" (s) */
+const RAMP_GRACE = 0.15;
 export type Mode = 'ground' | 'air' | 'grind';
 export type LaunchKind = 'kicker' | 'pipe' | 'bump' | 'ollie' | 'rail';
 
@@ -75,6 +77,10 @@ export class RiderPhysics {
   private lastRail: Rail | null = null;
   private acc = 0;
   private lastRampT = 9;
+  /** gerade auf einer Schanze oder eben erst über die Kante (Wischer dann für den Absprung aufheben) */
+  get atKicker() {
+    return this.mode === 'ground' && (this.tag?.kind === 'ramp' || this.lastRampT < RAMP_GRACE);
+  }
   private lastRampTag: SurfTag | null = null;
   private airKind: LaunchKind = 'ollie';
   private lift = 0;
@@ -201,10 +207,12 @@ export class RiderPhysics {
 
   private stepGround(dt: number, inp: InputState, pop: boolean) {
     const c = this.course;
-    const nrm = c.normal(this.pos.x, this.pos.z, tmpN);
-    this.normal.lerp(nrm, Math.min(1, dt * 30)).normalize();
     const tag = c.tag(this.pos.x, this.pos.z);
     this.tag = tag;
+    // auf der Schanze die Neigung nur von hinten messen (an der Kante sonst halb Rückseite: Absprung knickt ein)
+    // (auch noch ein, zwei Schritte nach der Kante: dort beginnt sofort die Rückseite)
+    const nrm = tag?.kind === 'ramp' || this.lastRampT < 0.03 ? c.normalBack(this.pos.x, this.pos.z, tmpN) : c.normal(this.pos.x, this.pos.z, tmpN);
+    this.normal.lerp(nrm, Math.min(1, dt * 30)).normalize();
     if (tag?.kind === 'ramp') {
       this.lastRampT = 0;
       this.lastRampTag = tag;
@@ -354,8 +362,9 @@ export class RiderPhysics {
       }
     }
 
-    // Wischen nach oben: Ollie (auf der Schanze nicht nötig, die springt von selbst ab)
-    if (pop && !onRamp && !bailing && !pipeZone) {
+    // Wischen nach oben: Ollie (auf der Schanze nicht nötig, die springt von selbst ab).
+    // Kurz hinter der Kante auch nicht: sonst ersetzt ein kleiner Ollie den großen Schanzen-Absprung
+    if (pop && !onRamp && !bailing && !pipeZone && this.lastRampT >= RAMP_GRACE) {
       this.doOllie(1, nrm);
       return;
     }
@@ -367,7 +376,7 @@ export class RiderPhysics {
     this.slamAcc *= Math.exp(-dt / 0.06);
     if (gap <= 0) {
       this.pos.y = hg;
-      const n2 = c.normal(this.pos.x, this.pos.z, tmpP);
+      const n2 = c.tag(this.pos.x, this.pos.z)?.kind === 'ramp' ? c.normalBack(this.pos.x, this.pos.z, tmpP) : c.normal(this.pos.x, this.pos.z, tmpP);
       const v2 = this.vel.dot(n2);
       if (v2 < 0) {
         const s0 = this.vel.length();
@@ -393,7 +402,9 @@ export class RiderPhysics {
       this.lift = gap > pull * 1.3 ? this.lift + 1 : 0;
       // fällt der Boden in einem Schritt deutlich weg (Kante, steile Rückseite), sofort abheben
       const crest = (this.lift >= 4 || gap > 0.06) && sp > 6 && !bailing;
-      if (gap < stick && !(fromRamp && gap > 0.02) && !crest) {
+      // direkt hinter der Schanzenkante: schon ein winziger Spalt ist der Absprung (nicht an die Rückseite kleben)
+      const pastLip = fromRamp && c.tag(this.pos.x, this.pos.z)?.kind !== 'ramp';
+      if (gap < stick && !(fromRamp && gap > 0.005) && !pastLip && !crest) {
         this.pos.y = hg;
         const n2 = c.normal(this.pos.x, this.pos.z, tmpP);
         const v2 = this.vel.dot(n2);

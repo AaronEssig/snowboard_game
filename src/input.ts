@@ -29,6 +29,8 @@ export class Input {
   touchUsed = false;
   /** Wird vom Spiel gesetzt: in der Luft lenkt man nicht, seitliche Wischer sind dann Drehungen */
   air = false;
+  /** Wird vom Spiel gesetzt: auf der Schanze sind schnelle seitliche Wischer schon Drehungen */
+  ramp = false;
   private keys = new Set<string>();
   private queue: Swipe[] = [];
   private tracks = new Map<number, Track>();
@@ -144,8 +146,8 @@ export class Input {
     tr.lastSwipe = s;
     tr.lastSwipeT = now;
     tr.samples = [{ t: now, x, y }];
-    // am Boden sind seitliche Bewegungen Lenken, kein Trick
-    if ((s === 'left' || s === 'right') && !this.air) return;
+    // am Boden sind seitliche Bewegungen Lenken, kein Trick (außer auf der Schanze kurz vor dem Absprung)
+    if ((s === 'left' || s === 'right') && !this.air && !this.ramp) return;
     if (s === 'down') tr.grabbing = true;
     if (tr.id === this.steerId) tr.anchorX = x - this.steerTouch * STEER_PX;
     this.queue.push(s);

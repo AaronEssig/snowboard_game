@@ -100,7 +100,8 @@ export class Game {
   private fading = false;
   private grindPts = 0;
   private popReq = false;
-  private swipeBuf: { s: Swipe; t: number } | null = null;
+  /** Wischer auf der Schanze: werden beim Absprung ausgeführt */
+  private swipeBuf: { s: Swipe; t: number }[] = [];
   paused = false;
   goals = new RunGoals(0, Math.random);
   run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
@@ -692,7 +693,7 @@ export class Game {
     this.finishT = 0;
     this.endShown = false;
     this.doubled = false;
-    this.swipeBuf = null;
+    this.swipeBuf = [];
     this.popReq = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
     this.xpAtStart = this.save.xp;
@@ -861,9 +862,9 @@ export class Game {
       if (s === 'up') this.popReq = true;
       return;
     }
-    // auf der Schanze: merken und beim Absprung ausführen
-    if (ph.tag?.kind === 'ramp') {
-      this.swipeBuf = { s, t: this.t };
+    // auf der Schanze (oder eben über die Kante, noch am Boden): merken und beim Absprung ausführen
+    if (ph.atKicker) {
+      if (this.swipeBuf.length < 3) this.swipeBuf.push({ s, t: this.t });
       return;
     }
     if (s === 'up') this.popReq = true;
@@ -877,8 +878,9 @@ export class Game {
     this.lastSize = l.size;
     this.input.air = true;
     // auf der Schanze gewischt: gilt jetzt
-    if (this.swipeBuf && this.t - this.swipeBuf.t < 0.5) this.handleSwipe(this.swipeBuf.s);
-    this.swipeBuf = null;
+    const buf = this.swipeBuf;
+    this.swipeBuf = [];
+    for (const b of buf) if (this.t - b.t < 0.6) this.handleSwipe(b.s);
     if (this.state === 'ride' && !this.finished) {
       this.goals.launch(l.kind);
       if (l.kind === 'pipe') {
@@ -1149,6 +1151,8 @@ export class Game {
     // Eingabe: Wischer zuerst (Tricks, Ollie), dann Lenken
     if (this.state === 'ride' && !this.finished && !this.paused) {
       this.input.air = ph.mode === 'air';
+      // auf der Schanze zählen schnelle seitliche Wischer schon als Drehung (für den Absprung)
+      this.input.ramp = ph.atKicker;
       for (const s of this.input.takeSwipes()) this.handleSwipe(s);
       this.rider.tricks.holdGrab(this.input.grabHeld);
     }
@@ -1584,7 +1588,8 @@ export class Game {
   }
 
   private expose() {
-    // für automatische Tests
+    // für automatische Tests: nur im Entwicklungs-Server oder in eigens gebauten Test-Builds
+    if (!import.meta.env.DEV && import.meta.env.VITE_EXPOSE !== '1') return;
     (window as unknown as { __game: Game }).__game = this;
   }
 }
