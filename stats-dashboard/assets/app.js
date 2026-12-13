@@ -1,4 +1,4 @@
-// Tooltip für die Säulen und stilles Neuladen jede Minute, solange die Seite sichtbar ist.
+// Tooltips für die Säulen, gemerkter Zeitraum im Trichter und stilles Neuladen jede Minute.
 (() => {
   // "?refresh=1" nach dem Laden aus der Adresse nehmen, damit Neuladen nicht jedes Mal erzwingt
   const u = new URL(location.href);
@@ -6,6 +6,8 @@
     u.searchParams.delete('refresh');
     history.replaceState(null, '', u.pathname + u.search);
   }
+
+  // Tooltip
   const tip = document.getElementById('tip');
   if (tip) {
     const show = (el, x, y) => {
@@ -28,15 +30,33 @@
       el.addEventListener('pointerleave', hide);
       el.addEventListener('focus', () => {
         const r = el.getBoundingClientRect();
-        show(el, r.left + r.width / 2, r.top + r.height - (el.firstElementChild?.getBoundingClientRect().height || 0));
+        const s = el.firstElementChild?.getBoundingClientRect();
+        show(el, r.left + r.width / 2, s && s.height ? s.top : r.bottom);
       });
       el.addEventListener('blur', hide);
     });
     window.addEventListener('scroll', hide, { passive: true });
   }
 
+  // „Alle zeigen“ unter langen Listen
+  document.querySelectorAll('.more-btn').forEach((b) => {
+    b.addEventListener('click', () => {
+      const t = document.getElementById(b.dataset.more);
+      if (t) t.hidden = false;
+      b.remove();
+    });
+  });
+
+  // Trichter: gewählten Zeitraum (7 Tage / Gestern / Heute) über das Neuladen hinweg behalten
+  const KEY = 'gamestats-range';
+  const saved = sessionStorage.getItem(KEY);
+  document.querySelectorAll('input.fr').forEach((r) => {
+    if (saved && r.id.endsWith('-' + saved)) r.checked = true;
+    r.addEventListener('change', () => { if (r.checked) sessionStorage.setItem(KEY, r.id.slice(-1)); });
+  });
+
   // jede Minute neu laden (nur wenn sichtbar und keine Tabelle aufgeklappt ist)
-  let last = Date.now();
+  const last = Date.now();
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     if (document.querySelector('details[open]')) return;

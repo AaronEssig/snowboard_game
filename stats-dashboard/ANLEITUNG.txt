@@ -1,11 +1,23 @@
-Spiel-Statistik für Shred Park und Shave the Yeti
-==================================================
+Spiel-Statistik für Shred Park, Shave the Yeti und Backgammon Lodge
+===================================================================
 
-Eine PHP-Seite für dein Webhosting. Sie zeigt nach der Anmeldung:
-- wie viele Spieler in der letzten Stunde, in 24 Stunden und in 7 Tagen aktiv waren
-- neue Spieler, Läufe (Shred Park) bzw. verdiente Münzen (Yeti)
+Eine PHP-Seite für dein Webhosting im Look der Spiele. Nach der Anmeldung:
+
+Alle Spiele (Startseite)
+- je Spiel eine Karte: neue Spieler heute gegen gestern zur selben Uhrzeit
+  (Wetter: Sonne = mehr, Wolke = gleich, Regen = weniger), Kurve über den Tag,
+  24 Stunden, 7 Tage, CrazyGames-Bewertung und vier Quoten gegen gestern
+- neue Spieler pro Tag (alle Spiele übereinander) und wer zuletzt gespielt hat
+
+Seite pro Spiel (oben auf den Namen klicken)
+- Kennzahlen, Kurve, Trichter "Wo hören die Spieler auf?" mit Umschalter
+  7 Tage / Gestern / Heute, Quoten heute gegen gestern
 - aktive Spieler pro Stunde (48 Stunden) und Werte pro Tag (14 Tage)
-- wer zuletzt gespielt hat und die Bestenliste
+- zuletzt aktiv und Bestenliste
+- Backgammon zusätzlich: Online-Suche (echter Gegner, Bot, abgebrochen, Wartezeit),
+  Online-Partien nach Art und wie sie enden, wer online dabei bleibt,
+  Lern-Runde (kommt mit dem Tutorial-Update), Gegner-Leiter, Shop, Werbung,
+  Tagesbonus, Freundes-Tische
 
 Voraussetzungen
 ---------------
@@ -13,17 +25,25 @@ Voraussetzungen
 - curl oder "allow_url_fopen" (ist fast immer an)
 - keine Datenbank nötig
 
-Hochladen
----------
-1. Den ganzen Ordner (index.php, config.php, assets/, .htaccess) per FTP
-   oder Dateimanager auf dein Webhosting laden, z. B. in einen Ordner "stats".
-2. Im Browser öffnen, z. B. https://deine-domain.de/stats/
-3. Mit dem Passwort aus config.php anmelden.
+Hochladen (Update von der alten Seite)
+--------------------------------------
+1. Den ganzen Ordner per FTP oder Dateimanager hochladen und die alten Dateien
+   überschreiben: index.php, config.php, lib/, assets/, .htaccess
+2. Im Browser öffnen, z. B. https://deine-domain.de/stats/ und anmelden.
+   Das Passwort ist dasselbe wie bisher.
 
 Passwort ändern
 ---------------
 In config.php bei 'password' ein eigenes Passwort eintragen und die Datei
 wieder hochladen.
+
+Bewertung und "In Prüfung"
+--------------------------
+Die Bewertung kommt von der öffentlichen CrazyGames-Seite des Spiels
+(crazygames.com/game/<name>, der Name steht in config.php bei 'cg').
+Gibt es die Seite noch nicht, steht beim Spiel "In Prüfung". Sobald CrazyGames
+das Spiel freigibt, verschwindet das von selbst. Bekommt Backgammon dort eine
+andere Adresse als backgammon-lodge, in config.php bei 'cg' den Namen anpassen.
 
 Wichtig
 -------
@@ -31,8 +51,11 @@ Wichtig
   Nicht weitergeben. Wer die Schlüssel hat, kann die Statistik abrufen
   (nur lesen, ändern kann man damit nichts).
 - Die Seite ist für Suchmaschinen gesperrt (noindex).
-- Die Zahlen werden 60 Sekunden zwischengespeichert. "Aktualisieren"
-  holt sie sofort neu. Die Seite lädt sich jede Minute selbst neu.
-- Stunden, Tage und neue Spieler werden erst seit Einrichtung der Statistik
-  gezählt (11.12.2026, Mittag). Davor gibt es nur die Spielerliste.
+- Die Zahlen werden 60 Sekunden zwischengespeichert, die Bewertung 30 Minuten.
+  "Aktualisieren" holt die Zahlen sofort neu. Die Seite lädt sich jede Minute
+  selbst neu, solange sie offen ist.
+- Shred Park und Yeti: Stunden, Tage und neue Spieler werden seit 11.12.2026,
+  Mittag gezählt. Backgammon: neue Geräte pro Stunde seit 13.12.2026, 21 Uhr.
+- Quoten und Trichter zählen nach UTC-Tagen (der Tag beginnt um 1 Uhr deutscher
+  Zeit), "neue Spieler heute" nach deutscher Zeit ab Mitternacht.
 - Uhrzeiten in deutscher Zeit (Europe/Berlin), änderbar in config.php.
