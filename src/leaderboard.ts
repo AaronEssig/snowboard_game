@@ -17,7 +17,7 @@ export interface LbView {
 }
 
 const URL_BASE = ((import.meta.env.VITE_LB_URL as string | undefined) || '').replace(/\/+$/, '');
-const KEY = 'shred-park-lb';
+const KEY = 'shred-park-lb' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 const CACHE_MS = 45_000;
 
 interface Store {
