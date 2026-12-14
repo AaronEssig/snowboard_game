@@ -167,5 +167,30 @@ export const dailyIndex = (streak: number) => (Math.max(1, streak) - 1) % 7;
 export const RUN_STEP = 150;
 export const RUN_PRICES = [4000, 10000, 22000, 45000, 90000];
 export const runLength = (lvl: number) => FINISH_S + Math.max(0, Math.min(RUN_PRICES.length, lvl)) * RUN_STEP;
+/** Neulinge: die ersten beiden Läufe sind kürzer (schnell ans Ziel, gleich die erste Belohnung) */
+export const FIRST_RUNS = [640, 860];
+export const courseLength = (runs: number, lvl: number) => FIRST_RUNS[runs] ?? runLength(lvl);
+
+// ---------------------------------------------------------------- Rookie Road
+
+/** Belohnungen für die ersten zehn Abfahrten (einmalig, nach Lauf Nr. run) */
+export const ROOKIE: { run: number; r: Reward }[] = [
+  { run: 2, r: { kind: 'points', n: 1000 } },
+  { run: 3, r: crate('c_basic') },
+  { run: 5, r: { kind: 'points', n: 4000 } },
+  { run: 7, r: crate('c_pro') },
+  { run: 10, r: crate('c_summit') },
+];
+export const ROOKIE_LEN = 10;
+/** nächste offene Station nach `runs` fertigen Läufen */
+export const rookieNext = (runs: number) => ROOKIE.find((x) => x.run > runs) ?? null;
+export const rookieAt = (runs: number) => ROOKIE.find((x) => x.run === runs) ?? null;
+
+// ---------------------------------------------------------------- Bonusläufe
+
+/** Jeder vierte Lauf ist ein Golden Run: alle Flocken des Laufs noch einmal obendrauf */
+export const isGolden = (runNo: number) => runNo >= 4 && runNo % 4 === 0;
+/** Serie in einer Sitzung: ab dem 2. Lauf +10 % je Lauf, höchstens +50 % */
+export const streakBonus = (sessionRun: number) => Math.min(0.5, Math.max(0, sessionRun - 1) * 0.1);
 /** grob in Sekunden (für die Anzeige) */
 export const RUN_SECS = 9;

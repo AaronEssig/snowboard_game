@@ -27,7 +27,7 @@ const IP_WINDOW_MS = 10 * 60_000;
 const IP_MAX = 30;
 const HOUR_MS = 3600_000;
 /** Schritte, die das Spiel melden darf (je Gerät einmal, "back" einmal je Tag) */
-const EVENTS = new Set(['open', 'play', 'run1', 'run3', 'run10', 't5', 't15', 't30', 'back']);
+const EVENTS = new Set(['open', 'play', 'run1', 'run2', 'run3', 'run5', 'run7', 'run10', 't5', 't15', 't30', 'back']);
 const EV_IP_MAX = 60;
 
 const CORS = {

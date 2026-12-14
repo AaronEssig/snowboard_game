@@ -24,7 +24,7 @@ function steps_for(string $kind): array
     if ($kind === 'bg') {
         return ['open' => 'Spiel geöffnet', 'play' => 'Erste Partie begonnen', 'g1' => 'Erste Partie fertig', 'win1' => 'Ersten Gegner besiegt', 'g3' => '3 Partien', 't5' => '5 Minuten gespielt', 'q1' => 'Online gesucht', 'on1' => 'Erste Online-Partie', 'g10' => '10 Partien', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt'];
     }
-    return ['open' => 'Spiel geöffnet', 'play' => 'Losgefahren', 'run1' => 'Erster Lauf im Ziel', 'run3' => '3 Läufe', 't5' => '5 Minuten gespielt', 'run10' => '10 Läufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt'];
+    return ['open' => 'Spiel geöffnet', 'play' => 'Losgefahren', 'run1' => 'Erster Lauf im Ziel', 'run2' => '2 Läufe', 'run3' => '3 Läufe', 't5' => '5 Minuten gespielt', 'run5' => '5 Läufe', 'run7' => '7 Läufe', 'run10' => '10 Läufe', 't15' => '15 Minuten gespielt', 't30' => '30 Minuten gespielt'];
 }
 
 /** der Schritt, an dem man sieht, ob ein Spieler „angebissen“ hat */

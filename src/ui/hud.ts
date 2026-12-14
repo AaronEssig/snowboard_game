@@ -137,7 +137,7 @@ export class Hud {
       el.classList.add('bail');
       const r = document.createElement('div');
       r.className = 'p-perf';
-      r.textContent = lost > 0 ? `${reason} · Combo lost` : reason;
+      r.textContent = lost > 0 ? `${reason} · Half the combo saved` : reason;
       el.appendChild(r);
     }
   }

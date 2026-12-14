@@ -2,7 +2,7 @@
 import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 import { skinThumb } from '../rider/boardart';
-import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
+import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP, rookieNext, isGolden } from '../progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -241,6 +241,11 @@ export class Menu {
     const dot = $('crateDot');
     dot.classList.toggle('on', can > 0);
     dot.textContent = can > 9 ? '9+' : String(can);
+    // nächstes Ziel über dem Play-Knopf: Rookie Road oder Golden Run
+    const rk = rookieNext(s.runs);
+    const mn = $('menuNext');
+    mn.innerHTML = rk ? `Run ${rk.run}: <b>${rewardText(rk.r)}</b>` : isGolden(s.runs + 1) ? 'Next run: <b>Golden run ×2</b>' : '';
+    mn.classList.toggle('hidden', !mn.innerHTML);
     const next = BOARDS[s.board + 1];
     const bdot = $('boardDot');
     bdot.classList.toggle('on', !!next && s.points >= next.price);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, runLength, localDay } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, ROOKIE, ROOKIE_LEN, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
@@ -97,6 +97,11 @@ export class Game {
   private rodeOn = '';
   /** Läufe in dieser Sitzung (für Werbepause und Tagesbonus-Hinweis) */
   private sessionRuns = 0;
+  /** Sitzungslauf, nach dem zuletzt eine Video-Pause kam */
+  private adAtRun = 0;
+  /** Luft-Tutorial: Wartezeit im aktuellen Sprung und ignorierte Sprünge */
+  private tutWait = 0;
+  private tutSkips = 0;
   private fading = false;
   private grindPts = 0;
   private popReq = false;
@@ -143,7 +148,7 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
 
     refillMissions(this.save);
-    this.course = new Course(this.newSeed(), runLength(this.save.runLen));
+    this.course = new Course(this.newSeed(), courseLength(this.save.runs, this.save.runLen));
     this.view = new WorldView(this.course, this.scene);
     this.sky = buildSky(this.scene);
     this.applyPalette(0);
@@ -231,6 +236,7 @@ export class Game {
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
+      if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
       if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
@@ -497,8 +503,11 @@ export class Game {
     this.audio.click();
     ($('runAgainBtn') as HTMLButtonElement).disabled = true;
     this.ads.clearBanner('endAd');
-    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen
-    if (this.sessionRuns >= 2 && this.save.runs > 3) await this.ads.midgame();
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf
+    if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
+      this.adAtRun = this.sessionRuns;
+      await this.ads.midgame();
+    }
     ($('runAgainBtn') as HTMLButtonElement).disabled = false;
     this.backToTop(true);
   }
@@ -576,7 +585,7 @@ export class Game {
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
   private rebuildCourse() {
-    this.course = new Course(this.newSeed(), runLength(this.save.runLen));
+    this.course = new Course(this.newSeed(), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
     this.placeAtStart();
     let guard = 0;
@@ -715,6 +724,9 @@ export class Game {
     if (!this.tut.steer && this.save.runs < 2) {
       this.tut.steer = true;
       this.hud.showHint(this.isTouch ? 'Drag anywhere to steer' : '<kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab', 5);
+    } else if (isGolden(this.save.runs + 1)) {
+      this.hud.showHint('<b>Golden run!</b> Every point counts twice', 3.5);
+      document.body.classList.add('golden');
     } else if (this.save.runs === 1 || this.save.runs === 2) {
       // Lauf 2 und 3: doppelte XP ankündigen
       this.hud.showHint('2× XP this run!', 3);
@@ -757,7 +769,7 @@ export class Game {
       this.finished = false;
       $('runEnd').classList.add('hidden');
       this.hud.show(false);
-      document.body.classList.remove('riding');
+      document.body.classList.remove('riding', 'golden');
       this.camRig.snap();
       $('fade').classList.remove('on');
       this.fading = false;
@@ -902,8 +914,14 @@ export class Game {
   }
 
   private tutStart() {
+    // nach den ersten Läufen gibt es keine Zeitlupe mehr, nur noch die Tricks selbst
+    if (this.save.runs >= 3) {
+      this.save.tutAir = 7;
+      return;
+    }
     this.tutSlow = true;
     this.tutHold = 0;
+    this.tutWait = 0;
     this.hud.hideHint();
     this.tutShow();
     $('tutAir').classList.add('on');
@@ -936,8 +954,19 @@ export class Game {
     this.persist();
     this.audio.perfect();
     this.tutHold = 0.55;
+    this.tutWait = 0;
+    this.tutSkips = 0;
     this.tutShow();
     if (!this.tutNext()) this.tutEnd(1.1);
+  }
+
+  /** Wischer kam nicht: weiterfahren; nach zwei verpassten Sprüngen nur noch ein kurzer Hinweis */
+  private tutSkip() {
+    this.tutEnd();
+    if (++this.tutSkips < 2) return;
+    this.save.tutAir = 7;
+    this.persist();
+    this.hud.showHint(this.isTouch ? 'Tip: <b>swipe</b> in the air for tricks' : 'Tip: <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> in the air for tricks', 3.5);
   }
 
   /** Tutorial-Zeitlupe beenden; Hinweis nach delay Sekunden ausblenden */
@@ -1085,8 +1114,13 @@ export class Game {
       this.goals.bail();
       this.run.bails++;
     }
-    const lost = this.combo.pts * this.comboMult();
-    this.hud.bail(reason, lost);
+    // halbe Combo bleibt: ein Sturz kostet etwas, wirft aber nicht alles weg
+    const full = this.combo.pts * this.comboMult();
+    if (full > 0) {
+      this.combo.pts *= 0.5;
+      this.bankCombo();
+    }
+    this.hud.bail(reason, full);
     this.combo.pts = 0;
     this.combo.n = 0;
     this.combo.names.clear();
@@ -1139,9 +1173,14 @@ export class Game {
         if (this.tutHold > 0) {
           this.tutHold -= dtReal;
           target = 0.4;
-        } else target = 0.05;
+        } else {
+          target = 0.05;
+          // nicht ewig warten: nach 2 s geht es normal weiter
+          this.tutWait += dtReal;
+          if (this.tutWait > 2) this.tutSkip();
+        }
         // zu knapp vor dem Boden: weiter beim nächsten Sprung
-        if (this.rider.tricks.left < 0.5) this.tutEnd();
+        if (this.tutSlow && this.rider.tricks.left < 0.5) this.tutEnd();
       } else if (this.slow > 0 && p > 0.3 && p < 0.6) target = 0.6;
     }
     this.timeScale += (target - this.timeScale) * Math.min(1, dtReal * 10);
@@ -1250,7 +1289,7 @@ export class Game {
       if (pos.z >= this.course.finish) this.crossFinish();
     } else {
       this.finishT += dtReal;
-      if (this.finishT > 1.3 && !this.endShown && !this.fading) this.showRunEnd();
+      if (this.finishT > 0.8 && !this.endShown && !this.fading) this.showRunEnd();
     }
 
     // Sicherheitsnetz: wer irgendwo festhängt, wird ein Stück weiter unten wieder abgesetzt
@@ -1336,7 +1375,7 @@ export class Game {
     this.endFire();
     this.goals.finish();
     this.save.runs++;
-    for (const n of [1, 3, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
+    for (const n of [1, 2, 3, 5, 7, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
     this.rodeOn = localDay();
     this.mission('runs');
     this.mission('runScore', this.run.pts + this.run.goalPts);
@@ -1385,8 +1424,33 @@ export class Game {
     const runsToday = ++this.save.todayRuns;
     const todayGift = runsToday === RUN_GOAL;
     if (todayGift) this.grant({ kind: 'crate', id: CRATES[0].id, name: CRATES[0].name });
+    // Golden Run und Serie: Bonus-Flocken aufs Konto (der Wert für die Bestenliste bleibt gleich)
+    const sessionRun = ++this.sessionRuns;
+    const golden = isGolden(this.save.runs);
+    const streak = streakBonus(sessionRun);
+    const goldBonus = golden ? total : 0;
+    const streakPts = Math.round(total * streak);
+    this.save.points += goldBonus + streakPts;
+    // Rookie Road: feste Belohnungen auf dem Weg zu Lauf 10
+    const rookie = rookieAt(this.save.runs);
+    if (rookie) this.grant(rookie.r);
     this.persist();
     this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost);
+    this.fillRookie(rookie ? rookie.r : null);
+    const bonusLi = (cls: string, b: string, span: string) => {
+      const li = document.createElement('li');
+      li.className = cls;
+      li.innerHTML = `<b>${b}</b><span>${span}</span>`;
+      $('runUps').appendChild(li);
+    };
+    // Golden Run und Serie in einer Zeile, damit "Ride again" sichtbar bleibt
+    const sTxt = `Streak ×${(1 + streak).toFixed(1)}`;
+    if (goldBonus > 0) bonusLi('gold', 'Golden run', `+${fmt(goldBonus + streakPts)} bonus flakes`);
+    else if (streakPts > 0) bonusLi('streak', sTxt, `+${fmt(streakPts)} bonus flakes${streak < 0.5 ? ' · keep riding!' : ''}`);
+    if (rookie) {
+      this.audio.goal();
+      this.log({ ev: 'rookie', run: rookie.run });
+    }
     if (runsToday <= RUN_GOAL) {
       const li = document.createElement('li');
       li.className = todayGift ? 'today got' : 'today';
@@ -1407,9 +1471,10 @@ export class Game {
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const boostNext = this.save.runs === 1 || this.save.runs === 2;
-    this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${boostNext ? ' · <b>2× XP</b>' : ''}`);
+    const goldNext = isGolden(this.save.runs + 1);
+    this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : boostNext ? ' · <b>2× XP</b>' : ''}`);
     // einmal pro Sitzung: morgen wartet der nächste Tagesbonus
-    if (++this.sessionRuns === 3) {
+    if (sessionRun === 3) {
       if (this.save.dailyDay === localDay()) {
         const next = DAILY[dailyIndex(this.save.dailyStreak + 1)];
         this.goalLine(`Tomorrow: <b>Day ${this.save.dailyStreak + 1}</b> bonus · ${rewardText(next)}`);
@@ -1517,6 +1582,26 @@ export class Game {
       li.querySelector('span')!.textContent = missionText(m);
       el.appendChild(li);
     }
+  }
+
+  /** Rookie Road: zehn Punkte für die ersten zehn Läufe, nächste Belohnung daneben */
+  private fillRookie(got: Reward | null) {
+    const el = $('runRookie');
+    const runs = this.save.runs;
+    if (runs > ROOKIE_LEN || (runs === ROOKIE_LEN && !got)) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    const next = rookieNext(runs);
+    let dots = '';
+    for (let i = 1; i <= ROOKIE_LEN; i++) {
+      const gift = ROOKIE.some((x) => x.run === i);
+      dots += `<i class="${i <= runs ? 'on' : ''}${gift ? ' gift' : ''}${i === runs && got ? ' now' : ''}"></i>`;
+    }
+    const txt = got ? `Run ${runs}: <b>${rewardText(got)}</b>${got.kind === 'crate' ? ' in the menu' : '!'}` : next ? `Run ${next.run}: <b>${rewardText(next.r)}</b> (${next.run - runs} to go)` : '';
+    el.innerHTML = `<div class="rk-top"><span>Rookie Road</span><em>${txt}</em></div><div class="rk-dots">${dots}</div>`;
+    el.classList.toggle('got', !!got);
   }
 
   /** Fortschritt zur nächsten Kiste bzw. zum nächsten Board */
