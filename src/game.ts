@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, ROOKIE, ROOKIE_LEN, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
@@ -42,12 +42,14 @@ const FIRE_T = 8;
 const FIRE_MULT = 1.5;
 const FIRE_TRAIL = [0xffd21f, 0xff8a1f, 0xff3d2e];
 /** Gratis-Kiste per Werbe-Video höchstens alle 4 Minuten */
-const FREE_CRATE_GAP = 4 * 60_000;
+const FREE_CRATE_GAP = 10 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
 /** Abfahrten pro Tag für die Gratis-Kiste */
 const RUN_GOAL = 5;
+/** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
+const TODAY_BONUS = 2000;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
@@ -173,6 +175,7 @@ export class Game {
       onBuyBoard: (i) => this.buyBoard(i),
       onEquipSkin: (s) => this.equipSkin(s),
       onOpenCrates: (c, n, free) => this.openCrates(c, n, free),
+      onOpenGift: (id) => this.openGift(id),
       onFreeCrate: () => this.freeCrate(),
       onBuyRunLen: () => this.buyRunLen(),
       onLayout: () => this.syncBanners(),
@@ -494,7 +497,6 @@ export class Game {
     btn.querySelector('span')!.textContent = 'Doubled!';
     btn.querySelector('use')?.setAttribute('href', '#i-check');
     this.countUp($('runTotal'), total, total * 2, 0.9);
-    this.fillNext();
   }
 
   /** "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit) */
@@ -630,16 +632,22 @@ export class Game {
   private menuIdle() {
     if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open) return;
     const d = dailyState(this.save);
-    if (d.ready && this.rodeOn === d.today) {
+    // 5.5: Tagesbonus erst ab dem zweiten Spieltag (am ersten Tag nur fahren)
+    if (d.ready && this.rodeOn === d.today && this.save.firstDay !== d.today) {
       this.daily.show(d.streak, this.ads.canReward);
       this.syncBanners();
-      return;
     }
-    const id = this.save.gifts.shift();
-    if (!id) return;
+    // Geschenk-Kisten öffnen sich nicht mehr von selbst: sie warten im Kisten-Fach
+  }
+
+  /** Geschenk-Kiste aus dem Kisten-Fach öffnen */
+  openGift(id: string) {
+    const i = this.save.gifts.indexOf(id);
     const c = CRATES.find((x) => x.id === id);
+    if (i < 0 || !c) return;
+    this.save.gifts.splice(i, 1);
     this.persist();
-    if (c) this.menu.openFree(c, 'Your gift: ');
+    this.menu.openFree(c, 'Your gift: ');
   }
 
   private async claimDaily(double: boolean) {
@@ -731,7 +739,7 @@ export class Game {
       // Lauf 2 und 3: doppelte XP ankündigen
       this.hud.showHint('2× XP this run!', 3);
     } else if (this.save.todayDay === localDay() && this.save.todayRuns === RUN_GOAL - 1) {
-      this.hud.showHint(`Finish this run for a free <b>${CRATES[0].name}</b>!`, 3.5);
+      this.hud.showHint(`Finish this run for <b>+${fmt(TODAY_BONUS)}</b> flakes!`, 3.5);
     }
   }
 
@@ -1423,7 +1431,7 @@ export class Game {
     }
     const runsToday = ++this.save.todayRuns;
     const todayGift = runsToday === RUN_GOAL;
-    if (todayGift) this.grant({ kind: 'crate', id: CRATES[0].id, name: CRATES[0].name });
+    if (todayGift) this.save.points += TODAY_BONUS;
     // Golden Run und Serie: Bonus-Flocken aufs Konto (der Wert für die Bestenliste bleibt gleich)
     const sessionRun = ++this.sessionRuns;
     const golden = isGolden(this.save.runs);
@@ -1435,34 +1443,33 @@ export class Game {
     const rookie = rookieAt(this.save.runs);
     if (rookie) this.grant(rookie.r);
     this.persist();
-    this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost);
-    this.fillRookie(rookie ? rookie.r : null);
-    const bonusLi = (cls: string, b: string, span: string) => {
+    // 5.5: Ergebnis-Bildschirm aufgeräumt. Höchstens eine Belohnungszeile, die wichtigste zuerst.
+    let reward: [string, string, string] | null = null;
+    if (rookie) reward = ['rookie', `Run ${this.save.runs}`, rewardText(rookie.r) + (rookie.r.kind === 'crate' ? ' · open it in Crates' : '')];
+    else if (ups.length) {
+      const u = ups[ups.length - 1];
+      reward = ['', `Level ${u.level}`, rewardText(u.reward) + (u.reward.kind === 'crate' ? ' · open it in Crates' : '')];
+    } else if (goldBonus > 0) reward = ['gold', 'Golden run', `+${fmt(goldBonus + streakPts)} bonus flakes`];
+    else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
+    this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward);
+    // zweite Zeile: das Tagesziel, solange es läuft (wichtig fürs Weiterfahren)
+    if (runsToday < RUN_GOAL) {
       const li = document.createElement('li');
-      li.className = cls;
-      li.innerHTML = `<b>${b}</b><span>${span}</span>`;
-      $('runUps').appendChild(li);
-    };
-    // Golden Run und Serie in einer Zeile, damit "Ride again" sichtbar bleibt
-    const sTxt = `Streak ×${(1 + streak).toFixed(1)}`;
-    if (goldBonus > 0) bonusLi('gold', 'Golden run', `+${fmt(goldBonus + streakPts)} bonus flakes`);
-    else if (streakPts > 0) bonusLi('streak', sTxt, `+${fmt(streakPts)} bonus flakes${streak < 0.5 ? ' · keep riding!' : ''}`);
+      li.className = 'today';
+      li.innerHTML = `<b>Today ${runsToday}/${RUN_GOAL}</b><span>${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes</span>`;
+      $('runToday').replaceChildren(li);
+    } else if (todayGift && reward && reward[0] !== 'today got') {
+      const li = document.createElement('li');
+      li.className = 'today got';
+      li.innerHTML = `<b>${RUN_GOAL} runs today</b><span>+${fmt(TODAY_BONUS)} flakes</span>`;
+      $('runToday').replaceChildren(li);
+    } else $('runToday').replaceChildren();
+    $('runRookie').classList.add('hidden');
     if (rookie) {
       this.audio.goal();
       this.log({ ev: 'rookie', run: rookie.run });
     }
-    if (runsToday <= RUN_GOAL) {
-      const li = document.createElement('li');
-      li.className = todayGift ? 'today got' : 'today';
-      li.innerHTML = todayGift
-        ? `<b>${RUN_GOAL} runs today!</b><span>Free crate in the menu</span>`
-        : `<b>Today ${runsToday}/${RUN_GOAL}</b><span>${RUN_GOAL - runsToday} more run${RUN_GOAL - runsToday > 1 ? 's' : ''}: free crate</span>`;
-      $('runUps').appendChild(li);
-      if (todayGift) {
-        this.audio.goal();
-        this.log({ ev: 'todayGoal' });
-      }
-    }
+    if (todayGift) this.log({ ev: 'todayGoal' });
     this.showMissions();
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
@@ -1470,20 +1477,14 @@ export class Game {
     if (!best && prevBest > 0 && total < prevBest && total > 0) this.nearLine(`<b>${fmt(prevBest - total)}</b> short of your best`);
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
-    const boostNext = this.save.runs === 1 || this.save.runs === 2;
     const goldNext = isGolden(this.save.runs + 1);
-    this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : boostNext ? ' · <b>2× XP</b>' : ''}`);
-    // einmal pro Sitzung: morgen wartet der nächste Tagesbonus
-    if (sessionRun === 3) {
-      if (this.save.dailyDay === localDay()) {
-        const next = DAILY[dailyIndex(this.save.dailyStreak + 1)];
-        this.goalLine(`Tomorrow: <b>Day ${this.save.dailyStreak + 1}</b> bonus · ${rewardText(next)}`);
-      } else this.goalLine('<b>Daily bonus</b> waiting in the menu');
-    }
+    const rkNext = rookieNext(this.save.runs);
+    if (rkNext && rkNext.run === this.save.runs + 1) this.goalLine(`Next run: <b>${rewardText(rkNext.r)}</b>`);
+    else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     this.lb.submit(total, r.t).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
-      if (!this.endShown || !v.online) return;
+      if (!this.endShown || !v.online || $('runNear').querySelector('span:not(.goal)')) return;
       const above = v.rows.filter((x) => !x.me && x.score > total);
       if (above.length === 0 && v.rows.length > 0) this.nearLine('<b>#1</b> today!');
       else if (above.length < 10) this.nearLine(`<b>${fmt(above[above.length - 1].score - total)}</b> short of <b>#${above.length}</b> today`);
@@ -1502,7 +1503,7 @@ export class Game {
       b.textContent = r.bestTrick;
       tr.append(b);
     }
-    Hud.fillGoals($('runGoals'), this.goals.list);
+    $('runGoals').innerHTML = '';
     const dbl = $('doubleBtn') as HTMLButtonElement;
     dbl.classList.toggle('hidden', !this.ads.canReward || total <= 0);
     dbl.classList.remove('used');
@@ -1513,7 +1514,7 @@ export class Game {
     ($('runAgainBtn') as HTMLButtonElement).disabled = false;
     $('runEnd').classList.remove('hidden');
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
-    this.fillNext();
+    $('runNext').innerHTML = '';
     if (best) this.ads.happytime();
     this.syncBanners();
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
@@ -1533,7 +1534,7 @@ export class Game {
   }
 
   /** XP-Leiste auf dem Ergebnis-Bildschirm, mit Level-Aufstieg und Belohnung */
-  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[], boost = false) {
+  private showXp(before: { level: number; into: number; need: number }, after: { level: number; into: number; need: number }, gain: number, ups: { level: number; reward: Reward }[], boost = false, reward: [string, string, string] | null = null) {
     const el = $('runXp');
     const lvl = el.querySelector('.x-lvl') as HTMLElement;
     const fill = el.querySelector('.x-bar em') as HTMLElement;
@@ -1545,6 +1546,16 @@ export class Game {
     fill.style.transform = `scaleX(${before.into / before.need})`;
     const ups$ = $('runUps');
     ups$.innerHTML = '';
+    const addReward = () => {
+      if (!reward) return;
+      const li = document.createElement('li');
+      li.className = reward[0];
+      li.innerHTML = `<b></b><span></span>`;
+      li.querySelector('b')!.textContent = reward[1];
+      li.querySelector('span')!.textContent = reward[2];
+      ups$.appendChild(li);
+    };
+    if (!ups.length) addReward();
     const toEnd = () => {
       fill.style.transition = '';
       fill.style.transform = `scaleX(${after.into / after.need})`;
@@ -1561,12 +1572,7 @@ export class Game {
           fill.style.transform = 'scaleX(0)';
           void fill.offsetWidth;
           toEnd();
-          for (const u of ups) {
-            const li = document.createElement('li');
-            li.innerHTML = `<b>Level ${u.level}</b><span></span>`;
-            li.querySelector('span')!.textContent = rewardText(u.reward) + (u.reward.kind === 'crate' ? ' waiting in the menu' : '');
-            ups$.appendChild(li);
-          }
+          addReward();
         }, 650);
       } else toEnd();
     }, 450);
@@ -1576,53 +1582,12 @@ export class Game {
   private showMissions() {
     const el = $('runMissions');
     el.innerHTML = '';
-    for (const m of this.runMissions) {
-      const li = document.createElement('li');
-      li.innerHTML = `<b>Mission</b><span></span><em>+${fmt(missionReward(m))}</em>`;
-      li.querySelector('span')!.textContent = missionText(m);
-      el.appendChild(li);
-    }
-  }
-
-  /** Rookie Road: zehn Punkte für die ersten zehn Läufe, nächste Belohnung daneben */
-  private fillRookie(got: Reward | null) {
-    const el = $('runRookie');
-    const runs = this.save.runs;
-    if (runs > ROOKIE_LEN || (runs === ROOKIE_LEN && !got)) {
-      el.classList.add('hidden');
-      return;
-    }
-    el.classList.remove('hidden');
-    const next = rookieNext(runs);
-    let dots = '';
-    for (let i = 1; i <= ROOKIE_LEN; i++) {
-      const gift = ROOKIE.some((x) => x.run === i);
-      dots += `<i class="${i <= runs ? 'on' : ''}${gift ? ' gift' : ''}${i === runs && got ? ' now' : ''}"></i>`;
-    }
-    const txt = got ? `Run ${runs}: <b>${rewardText(got)}</b>${got.kind === 'crate' ? ' in the menu' : '!'}` : next ? `Run ${next.run}: <b>${rewardText(next.r)}</b> (${next.run - runs} to go)` : '';
-    el.innerHTML = `<div class="rk-top"><span>Rookie Road</span><em>${txt}</em></div><div class="rk-dots">${dots}</div>`;
-    el.classList.toggle('got', !!got);
-  }
-
-  /** Fortschritt zur nächsten Kiste bzw. zum nächsten Board */
-  private fillNext() {
-    const s = this.save;
-    const crate = CRATES[0];
-    const next = BOARDS[s.board + 1];
-    const el = $('runNext');
-    let label: string, have: number, need: number;
-    if (s.points < crate.price || !next) {
-      label = s.points >= crate.price ? `${crate.name} ready to open` : `Next ${crate.name}`;
-      have = s.points;
-      need = crate.price;
-    } else {
-      label = s.points >= next.price ? `${next.name} ready to buy` : `${next.name}: ${fmt(next.price - s.points)} to go`;
-      have = s.points;
-      need = next.price;
-    }
-    const k = Math.min(1, have / need);
-    el.innerHTML = `<span>${label}</span><b>${fmt(Math.min(have, need))} / ${fmt(need)}</b><i><em style="transform:scaleX(${k})"></em></i>`;
-    el.classList.toggle('ready', k >= 1);
+    const ms = this.runMissions;
+    if (!ms.length) return;
+    const li = document.createElement('li');
+    li.innerHTML = `<b>✓ Mission${ms.length > 1 ? 's' : ''}</b><span></span><em>+${fmt(ms.reduce((a, m) => a + missionReward(m), 0))}</em>`;
+    li.querySelector('span')!.textContent = ms.length > 1 ? `${ms.length} done` : missionText(ms[0]);
+    el.appendChild(li);
   }
 
   private countUp(el: HTMLElement, from: number, to: number, secs: number) {

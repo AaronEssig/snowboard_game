@@ -1,4 +1,5 @@
 import { defineConfig, Plugin } from 'vite';
+import pkg from './package.json';
 
 // "npm run build:crazygames" baut eine Fassung mit dem CrazyGames SDK nach dist-crazygames/.
 // Der normale Build lädt kein fremdes Script.
@@ -15,6 +16,8 @@ function platformScript(mode: string): Plugin {
 
 export default defineConfig(({ mode }) => ({
   base: './',
+  // Versionsnummer aus package.json, unten links im Menü sichtbar (bei jedem Release hochzählen)
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [platformScript(mode)],
   build: {
     target: 'es2020',

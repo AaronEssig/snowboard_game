@@ -60,6 +60,7 @@
 
     <!-- Start -->
     <div id="menu">
+      <span class="m-ver" id="menuVer" aria-hidden="true"></span>
       <div class="m-fx" aria-hidden="true">
         <div class="fx-grade"></div>
         <div class="fx-sun"><div class="fx-rays"></div></div>
@@ -146,12 +147,15 @@
         <div class="e-xp" id="runXp"><span class="x-badge"><small>Lv</small><b class="x-lvl">1</b></span><div class="x-bar"><em></em></div><span class="x-gain">+0 XP</span></div>
         <div class="e-rookie hidden" id="runRookie"></div>
         <ul class="e-ups" id="runUps"></ul>
+        <ul class="e-ups e-today" id="runToday"></ul>
         <ul class="e-miss" id="runMissions"></ul>
         <ol class="goal-list" id="runGoals"></ol>
         <div class="e-next" id="runNext"></div>
         <button class="b-ad big" id="doubleBtn"><svg><use href="#i-play" /></svg><span>Double it</span><b id="doubleAmt">0</b></button>
-        <button class="b-play" id="runAgainBtn">Ride again</button>
-        <button class="b-link" id="runTopBtn">Menu</button>
+        <div class="e-btns">
+          <button class="b-sec" id="runTopBtn">Menu</button>
+          <button class="b-play" id="runAgainBtn">Ride again</button>
+        </div>
       </div>
       <div class="ad-slot" id="endAd"></div>
     </div>

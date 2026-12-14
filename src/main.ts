@@ -20,3 +20,7 @@ game.boot().catch((e) => {
   const label = document.getElementById('rideLabel');
   if (label) label.textContent = 'Could not load. Reload the page.';
 });
+
+// Versionsnummer unten links im Menü
+const ver = document.getElementById('menuVer');
+if (ver) ver.textContent = 'v' + __APP_VERSION__.replace(/\.0$/, '');

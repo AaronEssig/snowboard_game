@@ -121,6 +121,8 @@ export interface MenuHooks {
   onEquipSkin(s: Skin): void;
   /** n Kisten bezahlen und ziehen. null = zu wenig Punkte. free: per Video geschenkt */
   onOpenCrates(c: Crate, n: number, free?: boolean): CrateResult[] | null;
+  /** Geschenk-Kiste (Level, Rookie Road, Tagesbonus) aus dem Fach öffnen */
+  onOpenGift(id: string): void;
   /** Gratis-Kiste per Belohnungs-Video */
   onFreeCrate(): void;
   /** Upgrade "Longer runs" kaufen */
@@ -237,9 +239,12 @@ export class Menu {
     ($('menuXp') as HTMLElement).style.transform = `scaleX(${lv.into / lv.need})`;
     $('menuLvlWrap').title = `Level ${lv.level}: ${fmt(lv.into)} / ${fmt(lv.need)} XP`;
     const cheapest = Math.min(...CRATES.map((c) => c.price));
-    const can = Math.floor(s.points / cheapest);
+    // Geschenk-Kisten zuerst zeigen (pulsierend), sonst wie viele man kaufen kann
+    const gifts = s.gifts.length;
+    const can = gifts || Math.floor(s.points / cheapest);
     const dot = $('crateDot');
     dot.classList.toggle('on', can > 0);
+    dot.classList.toggle('gift', gifts > 0);
     dot.textContent = can > 9 ? '9+' : String(can);
     // nächstes Ziel über dem Play-Knopf: Rookie Road oder Golden Run
     const rk = rookieNext(s.runs);
@@ -405,10 +410,20 @@ export class Menu {
       el.innerHTML = `<div class="art">${crateArt(c)}</div><h3>${c.name}</h3><p>${c.blurb}</p><div class="odds">${odds}</div>`;
       const row = document.createElement('div');
       row.className = 'open-row';
+      const mine = s.gifts.filter((g) => g === c.id).length;
+      if (mine) {
+        el.classList.add('has-gift');
+        const g = document.createElement('button');
+        g.className = 'btn primary gift-btn';
+        g.innerHTML = `<b>Open free</b><small>${mine > 1 ? `${mine} waiting` : 'Your reward'}</small>`;
+        g.setAttribute('aria-label', `Open your free ${c.name}`);
+        g.onclick = () => this.h.onOpenGift(c.id);
+        row.appendChild(g);
+      }
       for (const m of CRATE_MULTI) {
         const price = c.price * m.pay;
         const btn = document.createElement('button');
-        btn.className = 'btn' + (m.n === 1 ? ' primary' : '');
+        btn.className = 'btn' + (m.n === 1 && !mine ? ' primary' : '');
         btn.innerHTML = `<b>Open ${m.n}</b><small>${FLAKE} ${fmt(price)}</small>${m.pay < m.n ? `<em>${m.n - m.pay} free</em>` : ''}`;
         btn.disabled = s.points < price;
         btn.setAttribute('aria-label', `Open ${m.n} ${c.name}${m.n > 1 ? 's' : ''} for ${fmt(price)} points`);

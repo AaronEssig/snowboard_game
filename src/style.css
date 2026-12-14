@@ -1076,3 +1076,21 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
   .e-rookie { padding: 6px 10px 7px; gap: 5px; }
   .e-card .b-play { height: 60px; font-size: 30px; margin-top: 4px; }
 }
+
+/* 5.5: aufgeräumter Ergebnis-Bildschirm, Geschenk-Kisten warten im Fach */
+#runEnd .goal-list:empty { display: none; }
+.e-ups li.rookie { background: #ece9ff; }
+.e-ups li.rookie b { background: #5b4fe0; color: #fff; }
+.badge.gift { background: var(--pink); color: #fff; animation: gift-pulse 1.2s ease-in-out infinite; }
+@keyframes gift-pulse { 50% { transform: scale(1.18); } }
+.ccard.has-gift { box-shadow: 0 0 0 4px var(--pink); }
+.open-row .gift-btn { grid-column: 1 / -1; background: linear-gradient(#ff8cc6, var(--pink)); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .badge.gift { animation: none; } }
+/* 5.5: Ergebnis-Karte mittig, Menü als richtiger Knopf neben "Ride again" */
+.e-card { margin-bottom: auto; }
+.e-btns { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 6px; }
+.e-btns .b-play { order: 1; width: 100%; margin: 0; grid-column: auto; }
+.e-btns .b-sec { order: 2; width: 100%; height: 50px; font: 400 22px/1 var(--display); margin: 0; }
+@media (max-height: 520px) { .e-btns { grid-column: 1 / -1; gap: 9px; margin-top: 2px; } .e-btns .b-play { height: 50px; font-size: 26px; } .e-btns .b-sec { height: 40px; font-size: 18px; box-shadow: 0 4px 0 var(--ink); } }
+/* Versionsnummer im Menü */
+.m-ver { position: absolute; left: calc(10px + var(--safe-l, 0px)); bottom: calc(8px + var(--safe-b, 0px)); font: 800 12px/1 var(--body); color: #fff; opacity: 0.55; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4); pointer-events: none; z-index: 1; }

@@ -33,10 +33,10 @@ const crate = (id: string): Reward => ({ kind: 'crate', id, name: CRATE_NAME[id]
 
 /** Belohnung beim Erreichen von Level L */
 export function levelReward(L: number): Reward {
-  if (L % 10 === 0) return crate('c_summit');
-  if (L % 5 === 0) return crate('c_pro');
-  if (L % 2 === 0) return crate('c_basic');
-  return { kind: 'points', n: 600 + L * 150 };
+  // 5.5: Kisten sind etwas Besonderes, nur jedes 5. Level
+  if (L % 10 === 0) return crate('c_pro');
+  if (L % 5 === 0) return crate('c_basic');
+  return { kind: 'points', n: 300 + L * 100 };
 }
 
 export const rewardText = (r: Reward) => (r.kind === 'points' ? `${fmt(r.n)} flakes` : r.name);
@@ -68,7 +68,7 @@ const TARGETS: Record<MissionKind, number[]> = {
   runScore: [8000, 12000, 16000, 20000, 26000, 32000],
 };
 const MAX_KINDS: MissionKind[] = ['combo', 'runScore'];
-const REWARD = [1500, 2500, 3500, 5000, 7500, 10000];
+const REWARD = [400, 700, 1000, 1500, 2200, 3000];
 export const MISSION_XP = 100;
 
 export function missionText(m: Mission) {
@@ -139,9 +139,9 @@ export const DAILY: Reward[] = [
   { kind: 'points', n: 1200 },
   crate('c_basic'),
   { kind: 'points', n: 2500 },
-  crate('c_pro'),
+  crate('c_basic'),
   { kind: 'points', n: 4000 },
-  crate('c_summit'),
+  crate('c_pro'),
 ];
 
 /** lokales Datum als JJJJ-MM-TT */
@@ -179,10 +179,10 @@ export const courseLength = (runs: number, lvl: number) => FIRST_RUNS[runs] ?? r
 /** Belohnungen für die ersten zehn Abfahrten (einmalig, nach Lauf Nr. run) */
 export const ROOKIE: { run: number; r: Reward }[] = [
   { run: 2, r: { kind: 'points', n: 1000 } },
-  { run: 3, r: crate('c_basic') },
-  { run: 5, r: { kind: 'points', n: 4000 } },
-  { run: 7, r: crate('c_pro') },
-  { run: 10, r: crate('c_summit') },
+  { run: 3, r: { kind: 'points', n: 1500 } },
+  { run: 5, r: crate('c_basic') },
+  { run: 7, r: { kind: 'points', n: 3000 } },
+  { run: 10, r: crate('c_pro') },
 ];
 export const ROOKIE_LEN = 10;
 /** nächste offene Station nach `runs` fertigen Läufen */

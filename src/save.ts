@@ -42,6 +42,8 @@ export interface SaveData {
   /** Tagesziel: Abfahrten heute (lokales Datum), bei 5 gibt es eine Gratis-Kiste */
   todayDay: string;
   todayRuns: number;
+  /** erster Spieltag (lokales Datum); leer = Spielstand von vor 5.5 */
+  firstDay: string;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -81,6 +83,7 @@ export const DEFAULT_SAVE: SaveData = {
   gifts: [],
   todayDay: '',
   todayRuns: 0,
+  firstDay: '',
 };
 
 export function load(): SaveData {
@@ -94,7 +97,11 @@ export function load(): SaveData {
 export function parseSave(raw: string | null): SaveData {
   const out = structuredClone(DEFAULT_SAVE);
   try {
-    if (!raw) return out;
+    if (!raw) {
+      const d = new Date();
+      out.firstDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return out;
+    }
     const d = JSON.parse(raw);
     for (const k of Object.keys(out) as (keyof SaveData)[]) {
       const v = d[k];
