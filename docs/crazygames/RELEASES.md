@@ -13,4 +13,4 @@ Alte Live-Daten sind nicht genau bekannt ("?"). Am 14.12. vormittags war laut Nu
 | 5.3.1 | 12.12. 18:21 | ? | Kicker-Absprung-Fix, Wisch-Puffer |
 | 5.4 | 14.12. 09:36 | ? (14.12.) | Rookie Road, Golden Runs, Tutorial friert nicht mehr ein |
 | 5.4.1 | 14.12. 14:58 | ? (14.12.) | Erster Lauf wieder volle Länge |
-| 5.5 | 14.12. 21:19 | Upload läuft (14.12. abends) | Einfacher Endbildschirm, keine Popups, teurere Kisten, Versionsnummer im Menü |
+| 5.5 | 14.12. 21:19 | 14.12. ~22:25 | Einfacher Endbildschirm, keine Popups, teurere Kisten, Versionsnummer im Menü |
