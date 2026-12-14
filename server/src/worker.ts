@@ -27,6 +27,19 @@ const IP_WINDOW_MS = 10 * 60_000;
 const IP_MAX = 30;
 const HOUR_MS = 3600_000;
 /** Schritte, die das Spiel melden darf (je Gerät einmal, "back" einmal je Tag) */
+/** Nur Anfragen aus dem Spiel selbst (CrazyGames, Artefakt, lokal) dürfen schreiben. */
+function gameOrigin(req: Request) {
+  const o = req.headers.get('origin');
+  if (!o) return false;
+  let h: string;
+  try {
+    h = new URL(o).hostname;
+  } catch {
+    return false;
+  }
+  return /(^|\.)crazygames\.[a-z.]+$/.test(h) || /(^|\.)(claude\.ai|claudeusercontent\.com|anthropic\.com)$/.test(h) || h === 'localhost' || h === '127.0.0.1';
+}
+
 const EVENTS = new Set(['open', 'play', 'run1', 'run2', 'run3', 'run5', 'run7', 'run10', 't5', 't15', 't30', 'back']);
 const EV_IP_MAX = 60;
 
@@ -263,6 +276,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (req.method === 'GET' && url.pathname === '/top') return await top(env, url);
+      if (req.method === 'POST' && (url.pathname === '/submit' || url.pathname === '/event') && !gameOrigin(req)) return json({ error: 'origin' }, 403);
       if (req.method === 'POST' && url.pathname === '/submit') return await submit(req, env);
       if (req.method === 'GET' && url.pathname === '/stats') return await stats(req, env);
       if (req.method === 'POST' && url.pathname === '/event') return await event(req, env);
