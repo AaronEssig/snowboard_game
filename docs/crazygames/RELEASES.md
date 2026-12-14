@@ -1,0 +1,16 @@
+# Shred Park: Versionen auf CrazyGames
+
+Eine Zeile pro Update. "Fertig" = ZIP gebaut (Commit-Zeit, deutsche Zeit). "Live" = vom Nutzer gemeldet, wann es auf CG online war.
+Alte Live-Daten sind nicht genau bekannt ("?"). Am 14.12. vormittags war laut Nutzer alles bis 5.3.1 live.
+
+| Version | Fertig | Live auf CG | Inhalt |
+|---|---|---|---|
+| 4 | 10.12. 09:20 | ? | Arcade-Look, Ein-Daumen-Steuerung, 60-s-Läufe, Werbung |
+| 5 | 11.12. 08:43 | ? | Level, Missionen, Tagesbonus, längere Läufe |
+| 5.1 | 11.12. 12:29 | ? | Level-Up + Kiste nach Lauf 1, Tagesrang |
+| 5.2 | 12.12. 07:43 | ? | Ziel für nächsten Lauf, 2× XP Lauf 2–3, weniger Werbung früh |
+| 5.3 | 12.12. 08:12 | ? | 5 Läufe am Tag = Gratis-Kiste |
+| 5.3.1 | 12.12. 18:21 | ? | Kicker-Absprung-Fix, Wisch-Puffer |
+| 5.4 | 14.12. 09:36 | ? (14.12.) | Rookie Road, Golden Runs, Tutorial friert nicht mehr ein |
+| 5.4.1 | 14.12. 14:58 | ? (14.12.) | Erster Lauf wieder volle Länge |
+| 5.5 | 14.12. 21:19 | Upload läuft (14.12. abends) | Einfacher Endbildschirm, keine Popups, teurere Kisten, Versionsnummer im Menü |
