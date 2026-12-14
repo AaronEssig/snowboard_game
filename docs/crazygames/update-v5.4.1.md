@@ -1,13 +1,20 @@
-# Shred Park v5.4: Update-Notes
+# Shred Park v5.4.1: Update-Notes
 
 ## Für CrazyGames (Englisch, zum Einfügen)
+
+**Da 5.4 schon live ist, diesen Text für 5.4.1 nehmen:**
+
+**Update: Smoother first run**
+
+- Your first run is a full-length run again, now without any tutorial pauses.
+
+**(Text von 5.4, falls noch gebraucht:)**
 
 **Update: Rookie Road and Golden Runs**
 
 - New: Rookie Road. Your first 10 runs each bring you closer to big rewards, up to a Summit Crate on run 10.
 - New: Golden Runs. Every 4th run, every point counts twice.
 - New: Streak bonus. Keep riding in one session for up to +50% bonus flakes.
-- Your first two runs are shorter, so you reach the finish and your first rewards faster.
 - The trick tutorial no longer freezes the game when you don't swipe.
 - A bail now saves half of your combo instead of losing all of it.
 - Fewer ad breaks: none in your first 6 runs.
@@ -21,7 +28,7 @@ das Luft-Tutorial hielt das Spiel bei jedem großen Sprung in Zeitlupe (5 % Temp
 und zwar bei jedem Sprung, bis alle drei Tricks gelernt waren. Wer das nicht verstand, sah ein stehendes Spiel.
 
 1. **Tutorial friert nicht mehr ein:** höchstens 2 s Warten pro Sprung, nach zwei verpassten Sprüngen ist es aus (nur noch ein kurzer Tipp). Ab Lauf 3 gar keine Zeitlupe mehr.
-2. **Kürzere erste Läufe:** Lauf 1 = 640 m, Lauf 2 = 860 m, danach normal (1.060 m + Upgrades). Erster Lauf jetzt ~33 s statt ~124 s.
+2. **Erster Lauf ohne Stillstand:** ohne die eingefrorene Zeit dauert er jetzt ~70 s reine Fahrt statt ~124 s. *(5.4 hatte die ersten zwei Läufe auf 640/860 m gekürzt; in 5.4.1 zurückgenommen: Lauf 1 = 1.200 m, damit jeder, der ihn beendet, über 1 Minute fährt. CrazyGames zählt „Gameplay Conversion“ erst ab 1 Minute. Ab Lauf 2 normal.)*
 3. **Rookie Road:** Leiste mit 10 Punkten auf dem Ergebnis-Bildschirm, Belohnungen nach Lauf 2 (1.000 Flocken), 3 (Powder Crate), 5 (4.000 Flocken, genau ein Park Twin), 7 (Pro Crate), 10 (Summit Crate).
 4. **Nächstes Ziel im Menü:** über dem Play-Knopf steht die nächste Rookie-Belohnung bzw. „Golden run“.
 5. **Golden Run:** jeder 4. Lauf (4, 8, 12 …) gibt die Lauf-Punkte noch einmal als Bonus-Flocken. Wird einen Lauf vorher angekündigt, Punktzahl im HUD mit „×2“.

@@ -167,8 +167,11 @@ export const dailyIndex = (streak: number) => (Math.max(1, streak) - 1) % 7;
 export const RUN_STEP = 150;
 export const RUN_PRICES = [4000, 10000, 22000, 45000, 90000];
 export const runLength = (lvl: number) => FINISH_S + Math.max(0, Math.min(RUN_PRICES.length, lvl)) * RUN_STEP;
-/** Neulinge: die ersten beiden Läufe sind kürzer (schnell ans Ziel, gleich die erste Belohnung) */
-export const FIRST_RUNS = [640, 860];
+/**
+ * Erster Lauf etwas länger als normal: so fährt jeder, der ihn beendet, sicher über eine Minute
+ * (CrazyGames zählt "Gameplay Conversion" erst ab 1 Minute reiner Fahrzeit). Danach normal.
+ */
+export const FIRST_RUNS = [1200];
 export const courseLength = (runs: number, lvl: number) => FIRST_RUNS[runs] ?? runLength(lvl);
 
 // ---------------------------------------------------------------- Rookie Road
