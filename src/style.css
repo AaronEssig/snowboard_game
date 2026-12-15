@@ -13,10 +13,14 @@
   --muted: #5b5880;
   --display: 'Lilita One', 'Arial Black', system-ui, sans-serif;
   --body: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
+}
+/* Ränder für Notch und Systemleisten. Auf CrazyGames setzt das SDK --safe-area-inset-* (im Spiel-Rahmen ist env()
+   auf Android immer 0); sonst gilt env(). Auch am body, falls das SDK die Werte dort statt am html-Element setzt. */
+:root, body {
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
 * { box-sizing: border-box; }
