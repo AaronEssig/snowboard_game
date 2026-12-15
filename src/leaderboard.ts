@@ -92,18 +92,19 @@ export class Leaderboard {
     this.store();
     this.cache.clear();
     if (!this.online) return;
+    // Der Rang auf der Ergebnis-Karte wartet höchstens 8 s auf die Antwort. Die Anfrage selbst läuft weiter:
+    // auf schwacher Leitung braucht der Eintrag (mit Fahrlinie) länger, und abgebrochen käme er nie an.
+    await Promise.race([this.send(score, secs, extra), new Promise<void>((r) => setTimeout(r, 8000))]);
+  }
+
+  private async send(score: number, secs: number, extra?: { course: string; ghost: string }) {
     try {
       const token = this.cgName ? await this.tokenFn() : null;
-      // nicht ewig warten: der Rang auf der Ergebnis-Karte hängt an dieser Antwort
-      const ctl = new AbortController();
-      const to = setTimeout(() => ctl.abort(), 8000);
       const res = await fetch(URL_BASE + '/submit', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 4, ...(extra?.ghost ? extra : {}) }),
-        signal: ctl.signal,
       });
-      clearTimeout(to);
       if (!res.ok) return;
       const d = await res.json();
       if (typeof d.pub === 'string' && d.pub !== this.st.pub) {

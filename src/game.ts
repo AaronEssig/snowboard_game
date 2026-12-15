@@ -1950,6 +1950,7 @@ export class Game {
       this.nearLine('Come back tomorrow: <b>daily bonus</b> and a new park');
     }
     this.rankWait();
+    const rankSeq = this.rankSeq;
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
@@ -1960,7 +1961,8 @@ export class Game {
     this.lb.submit(total, r.t, { course: this.courseKey, ghost }).then(async () => {
       // die Tafel im Menü lädt neu, sobald das Menü wieder erscheint (menu.onShow): hier nur der Rang für die Karte
       const v = await this.lb.view('day');
-      if (!this.endShown) return;
+      // Karte dieses Laufs schon weg, oder die Rang-Zeile hat das Warten aufgegeben: nichts mehr nachschieben
+      if (!this.endShown || rankSeq !== this.rankSeq || !$('runRank').classList.contains('wait')) return;
       if (!v.online) {
         $('runRank').classList.add('hidden');
         return this.syncBanners();
@@ -2066,7 +2068,10 @@ export class Game {
     // kommt keine Antwort (Server hängt), verschwindet die Zeile wieder
     const seq = ++this.rankSeq;
     setTimeout(() => {
-      if (seq === this.rankSeq && el.classList.contains('wait')) el.classList.add('hidden');
+      if (seq !== this.rankSeq || !el.classList.contains('wait')) return;
+      el.classList.add('hidden');
+      el.classList.remove('wait');
+      this.syncBanners();
     }, 8000);
   }
   private rankSeq = 0;
