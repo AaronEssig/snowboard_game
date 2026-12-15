@@ -198,5 +198,5 @@ export const rookieAt = (runs: number) => ROOKIE.find((x) => x.run === runs) ?? 
 export const isGolden = (runNo: number) => runNo >= 4 && runNo % 4 === 0;
 /** Serie in einer Sitzung: ab dem 2. Lauf +10 % je Lauf, höchstens +50 % */
 export const streakBonus = (sessionRun: number) => Math.min(0.5, Math.max(0, sessionRun - 1) * 0.1);
-/** grob in Sekunden (für die Anzeige) */
-export const RUN_SECS = 9;
+/** grob in Sekunden (für die Anzeige): 150 m bei rund 20 m/s */
+export const RUN_SECS = 7;

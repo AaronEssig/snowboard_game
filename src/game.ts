@@ -927,7 +927,7 @@ export class Game {
       this.tut.steer = true;
       this.hud.showHint(this.isTouch ? 'Drag anywhere to steer' : '<kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab', 5);
     } else if (isGolden(this.save.runs + 1)) {
-      this.hud.showHint('<b>Golden run!</b> Every point counts twice', 3.5);
+      this.hud.showHint('<b>Golden run!</b> Double flakes this run', 3.5);
       document.body.classList.add('golden');
     } else if (this.save.runs === 1 || this.save.runs === 2) {
       // Lauf 2 und 3: doppelte XP ankündigen
@@ -1363,7 +1363,7 @@ export class Game {
     if (!this.tut.crate && this.save.points >= CRATES[0].price && this.save.tutorial < 3) {
       this.tut.crate = true;
       this.save.tutorial = 3;
-      this.hud.showHint('Enough points for a crate! Open one after this run.', 4);
+      this.hud.showHint('Enough flakes for a crate! Open one after this run.', 4);
     }
   }
 
