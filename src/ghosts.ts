@@ -1,0 +1,215 @@
+// Ghosts: Fahrlinien anderer Läufe auf derselben Tagesstrecke, halbtransparent mit Namensschild.
+// Aufgenommen wird die Figur (Position, Drehung, Haltung) 10× pro Sekunde, gespeichert kompakt als Base64.
+import * as THREE from 'three';
+import { RiderRig } from './rider/rig';
+
+export const GHOST_HZ = 10;
+/** höchstens so viele Sekunden (längster Lauf mit allen Upgrades bleibt darunter) */
+const MAX_SECS = 200;
+const BYTES = 22; // 3 × float32 Position, 4 × int16 Drehung, 1 × uint16 Haltung
+const MODES = ['ride', 'air', 'grind', 'bail'] as const;
+type GhostMode = (typeof MODES)[number];
+
+export interface GhostTrack {
+  name: string;
+  score: number;
+  me: boolean;
+  data: string;
+}
+
+/** Fahrlinie eines Laufs aufzeichnen */
+export class GhostRecorder {
+  private buf = new ArrayBuffer(BYTES * GHOST_HZ * MAX_SECS);
+  private dv = new DataView(this.buf);
+  private n = 0;
+
+  reset() {
+    this.n = 0;
+  }
+
+  /** Stand zur Laufzeit t aufnehmen (wird nur alle 1/GHOST_HZ s gespeichert) */
+  sample(t: number, root: THREE.Object3D, mode: GhostMode) {
+    const want = Math.floor(t * GHOST_HZ);
+    while (this.n <= want && (this.n + 1) * BYTES <= this.buf.byteLength) {
+      const o = this.n * BYTES, q = root.quaternion, p = root.position, dv = this.dv;
+      dv.setFloat32(o, p.x, true);
+      dv.setFloat32(o + 4, p.y, true);
+      dv.setFloat32(o + 8, p.z, true);
+      dv.setInt16(o + 12, Math.round(q.x * 32767), true);
+      dv.setInt16(o + 14, Math.round(q.y * 32767), true);
+      dv.setInt16(o + 16, Math.round(q.z * 32767), true);
+      dv.setInt16(o + 18, Math.round(q.w * 32767), true);
+      dv.setUint16(o + 20, Math.max(0, MODES.indexOf(mode)), true);
+      this.n++;
+    }
+  }
+
+  get samples() {
+    return this.n;
+  }
+
+  /** als Base64 (leer, wenn zu kurz) */
+  encode() {
+    if (this.n < GHOST_HZ * 5) return '';
+    const bytes = new Uint8Array(this.buf, 0, this.n * BYTES);
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+}
+
+interface Decoded {
+  n: number;
+  dv: DataView;
+}
+
+function decode(b64: string): Decoded | null {
+  try {
+    const s = atob(b64);
+    if (s.length < BYTES * 10 || s.length % BYTES) return null;
+    const a = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+    return { n: s.length / BYTES, dv: new DataView(a.buffer) };
+  } catch {
+    return null;
+  }
+}
+
+const COLORS = ['#ffd21f', '#21d4fd', '#ff2e88', '#7cff6b'];
+
+function nameTag(text: string, color: string) {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.font = '800 30px Nunito, system-ui, sans-serif';
+  const w = Math.min(244, g.measureText(text).width + 28);
+  g.fillStyle = 'rgba(19, 22, 48, 0.72)';
+  g.beginPath();
+  g.roundRect((256 - w) / 2, 10, w, 44, 22);
+  g.fill();
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 128, 33, 230);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, sizeAttenuation: false }));
+  sp.scale.set(0.36, 0.09, 1);
+  sp.renderOrder = 5;
+  return sp;
+}
+
+class Ghost {
+  rig = new RiderRig();
+  tag: THREE.Sprite;
+  private mats: THREE.Material[] = [];
+  private qa = new THREE.Quaternion();
+  private qb = new THREE.Quaternion();
+
+  constructor(
+    readonly track: Decoded,
+    label: string,
+    color: string,
+    scene: THREE.Scene,
+  ) {
+    // halbtransparent, ohne dunklen Umriss
+    this.rig.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = Array.isArray(m.material) ? m.material : [m.material];
+      // dunkle Umrisse (Rückseiten) weglassen
+      if (src.every((x) => x.side === THREE.BackSide)) {
+        m.visible = false;
+        return;
+      }
+      const out = src.map((x) => {
+        const mat = x.clone();
+        mat.transparent = true;
+        mat.depthWrite = false;
+        mat.opacity = 0.5;
+        const em = (mat as THREE.MeshToonMaterial).emissive;
+        if (em) em.set(color).multiplyScalar(0.45);
+        this.mats.push(mat);
+        return mat;
+      });
+      m.material = Array.isArray(m.material) ? out : out[0];
+      m.castShadow = false;
+      m.receiveShadow = false;
+    });
+    this.tag = nameTag(label, color);
+    scene.add(this.rig.root, this.tag);
+  }
+
+  /** Stand zur Laufzeit t; false, wenn der Lauf vorbei ist */
+  update(t: number, dt: number, cam: THREE.Vector3 | null) {
+    const { n, dv } = this.track;
+    const f = t * GHOST_HZ;
+    const i = Math.floor(f);
+    if (i >= n - 1) {
+      this.rig.root.visible = this.tag.visible = false;
+      return false;
+    }
+    const k = f - i, a = i * BYTES, b = a + BYTES;
+    const p = this.rig.root.position;
+    p.set(
+      dv.getFloat32(a, true) + (dv.getFloat32(b, true) - dv.getFloat32(a, true)) * k,
+      dv.getFloat32(a + 4, true) + (dv.getFloat32(b + 4, true) - dv.getFloat32(a + 4, true)) * k,
+      dv.getFloat32(a + 8, true) + (dv.getFloat32(b + 8, true) - dv.getFloat32(a + 8, true)) * k,
+    );
+    this.qa.set(dv.getInt16(a + 12, true), dv.getInt16(a + 14, true), dv.getInt16(a + 16, true), dv.getInt16(a + 18, true)).normalize();
+    this.qb.set(dv.getInt16(b + 12, true), dv.getInt16(b + 14, true), dv.getInt16(b + 16, true), dv.getInt16(b + 18, true)).normalize();
+    this.rig.root.quaternion.copy(this.qa).slerp(this.qb, k);
+    this.tag.position.set(p.x, p.y + 1.6, p.z);
+    const mode = MODES[dv.getUint16(a + 20, true)] ?? 'ride';
+    this.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed: 20 });
+    // direkt vor der Kamera fast unsichtbar, damit nichts die Sicht verdeckt
+    const d = cam ? cam.distanceTo(p) : 99;
+    const op = 0.5 * Math.min(1, Math.max(0.15, (d - 2) / 6));
+    for (const m of this.mats) m.opacity = op;
+    (this.tag.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 3) / 5));
+    this.rig.root.visible = this.tag.visible = true;
+    return true;
+  }
+
+  dispose(scene: THREE.Scene) {
+    scene.remove(this.rig.root, this.tag);
+    for (const m of this.mats) m.dispose();
+    (this.tag.material as THREE.SpriteMaterial).map?.dispose();
+    this.tag.material.dispose();
+  }
+}
+
+/** Alle Ghosts eines Laufs */
+export class GhostView {
+  private list: Ghost[] = [];
+  constructor(private scene: THREE.Scene) {}
+
+  set(tracks: GhostTrack[]) {
+    this.clear();
+    let ci = 1;
+    for (const tr of tracks) {
+      const d = decode(tr.data);
+      if (!d) continue;
+      const label = tr.me ? 'You (last run)' : tr.name;
+      this.list.push(new Ghost(d, label, tr.me ? COLORS[0] : COLORS[ci++ % COLORS.length], this.scene));
+    }
+  }
+
+  get count() {
+    return this.list.length;
+  }
+
+  update(t: number, dt: number, cam: THREE.Vector3 | null) {
+    for (const g of this.list) g.update(t, dt, cam);
+  }
+
+  hide() {
+    for (const g of this.list) g.rig.root.visible = g.tag.visible = false;
+  }
+
+  clear() {
+    for (const g of this.list) g.dispose(this.scene);
+    this.list = [];
+  }
+}

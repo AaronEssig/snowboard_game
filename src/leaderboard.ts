@@ -79,7 +79,7 @@ export class Leaderboard {
   }
 
   /** Lauf eintragen (Gesamtpunkte und Laufzeit in Sekunden) */
-  async submit(score: number, secs: number) {
+  async submit(score: number, secs: number, extra?: { course: string; ghost: string }) {
     score = Math.max(0, Math.round(score));
     if (score <= 0) return;
     const runs = this.st.runs;
@@ -97,7 +97,7 @@ export class Leaderboard {
       const res = await fetch(URL_BASE + '/submit', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 3 }),
+        body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 4, ...(extra?.ghost ? extra : {}) }),
       });
       if (!res.ok) return;
       const d = await res.json();
@@ -109,6 +109,25 @@ export class Leaderboard {
       /* offline: bleibt lokal */
     }
     this.cache.clear();
+  }
+
+  /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene) */
+  async ghosts(course: string): Promise<{ name: string; score: number; data: string }[]> {
+    if (!this.online) return [];
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 8000);
+      const res = await fetch(`${URL_BASE}/ghosts?course=${encodeURIComponent(course)}`, { signal: ctl.signal });
+      clearTimeout(to);
+      if (!res.ok) return [];
+      const d = await res.json();
+      return (d.ghosts as { name: string; score: number; pub: string; data: string }[])
+        .filter((g) => !this.st.pub || g.pub !== this.st.pub)
+        .slice(0, 3)
+        .map((g) => ({ name: String(g.name).slice(0, 24), score: Number(g.score) || 0, data: String(g.data) }));
+    } catch {
+      return [];
+    }
   }
 
   async view(p: Period): Promise<LbView> {

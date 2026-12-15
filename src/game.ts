@@ -22,7 +22,8 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView } from './leaderboard';
+import { Leaderboard, LbView, dayKey } from './leaderboard';
+import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -70,6 +71,12 @@ export class Game {
   hud = new Hud();
   ads = new Ads();
   lb = new Leaderboard();
+  /** Tagesstrecke dieses Laufs: UTC-Tag + Welt, gleich für alle Spieler */
+  private courseKey = '';
+  private ghostRec = new GhostRecorder();
+  private ghosts!: GhostView;
+  /** Simulationszeit des Laufs (Zeitlupe zählt langsamer), Taktgeber für die Ghosts */
+  private ghostT = 0;
   /** Trichter-Statistik (wo hören Spieler auf?) */
   private funnel: Funnel | null = null;
   lbPanel = new LbPanel(this.lb);
@@ -156,10 +163,13 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
 
     refillMissions(this.save);
-    this.course = new Course(this.newSeed(), courseLength(this.save.runs, this.save.runLen));
+    const w0 = (this.save.runs || 0) % PALETTES.length;
+    this.course = new Course(this.dailySeed(w0), courseLength(this.save.runs, this.save.runLen));
     this.view = new WorldView(this.course, this.scene);
     this.sky = buildSky(this.scene);
-    this.applyPalette((this.save.runs || 0) % PALETTES.length);
+    this.ghosts = new GhostView(this.scene);
+    this.applyPalette(w0);
+    this.loadGhosts();
     this.rider = new Rider(this.course, this.scene);
     this.camRig = new CamRig(this.course);
     this.scene.add(this.camRig.cam);
@@ -390,8 +400,24 @@ export class Game {
     (this.scene.background as THREE.Color).setHex(p.horizon);
   }
 
-  private newSeed() {
-    return (Math.random() * 2 ** 31) | 0;
+  /** Tagesstrecke einer Welt: alle Spieler fahren heute in dieser Welt dieselbe Strecke */
+  private dailySeed(world: number) {
+    this.courseKey = `${dayKey(Date.now())}:${world}`;
+    let h = 0x811c9dc5;
+    for (let i = 0; i < this.courseKey.length; i++) h = Math.imul(h ^ this.courseKey.charCodeAt(i), 0x01000193) >>> 0;
+    return h & 0x7fffffff;
+  }
+
+  /** Ghosts für die aktuelle Tagesstrecke: der eigene letzte Lauf hier und die besten anderen */
+  private async loadGhosts() {
+    const key = this.courseKey;
+    const tracks: GhostTrack[] = [];
+    const own = ownGhosts()[key];
+    if (own) tracks.push({ name: 'You', score: own.s, me: true, data: own.d });
+    this.ghosts.set(tracks);
+    const others = await this.lb.ghosts(key);
+    if (key !== this.courseKey || !others.length) return;
+    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false }))]);
   }
 
   async boot() {
@@ -624,8 +650,10 @@ export class Game {
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
   private rebuildCourse() {
-    this.course = new Course(this.newSeed(), courseLength(this.save.runs, this.save.runLen));
+    const key = this.courseKey;
+    this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
+    if (key !== this.courseKey) this.loadGhosts();
     this.placeAtStart();
     let guard = 0;
     while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
@@ -739,6 +767,8 @@ export class Game {
     this.camRig.snap();
     if (!hold) this.dropIn();
     this.hud.worldCall(PALETTES[this.palette].name);
+    this.ghostT = 0;
+    this.ghostRec.reset();
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
     this.combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
@@ -1251,8 +1281,17 @@ export class Game {
     const pos = this.rider.pos;
     this.view.update(pos.z, 2, dtReal);
 
-    if (this.state === 'ride') this.rideFrame(dt, dtReal);
-    else {
+    if (this.state === 'ride') {
+      if (!this.finished && !this.introHold) {
+        this.ghostT += dt;
+        const ph = this.rider.phys;
+        this.ghostRec.sample(this.ghostT, this.rider.rig.root, ph.bailT > 0.3 ? 'bail' : ph.mode === 'air' ? 'air' : ph.mode === 'grind' ? 'grind' : 'ride');
+      }
+      if (this.finished) this.ghosts.hide();
+      else this.ghosts.update(this.ghostT, dt, this.camRig.cam.position);
+      this.rideFrame(dt, dtReal);
+    } else {
+      this.ghosts.hide();
       this.menuTick -= dtReal;
       if (this.menuTick <= 0 && this.ready) {
         this.menuTick = 0.5;
@@ -1534,7 +1573,9 @@ export class Game {
     const rkNext = rookieNext(this.save.runs);
     if (rkNext && rkNext.run === this.save.runs + 1) this.goalLine(`Next run: <b>${rewardText(rkNext.r)}</b>`);
     else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
-    this.lb.submit(total, r.t).then(async () => {
+    const ghost = this.ghostRec.encode();
+    if (ghost) saveOwnGhost(this.courseKey, total, ghost);
+    this.lb.submit(total, r.t, { course: this.courseKey, ghost }).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
       if (!this.endShown || !v.online) return;
@@ -1736,3 +1777,30 @@ export class Game {
 }
 
 export { CRATES, RARITIES };
+
+// ---------------------------------------------------------------- eigene Ghosts (lokal, nur heutige Strecken)
+
+const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+
+function ownGhosts(): Record<string, { s: number; d: string }> {
+  try {
+    const d = JSON.parse(localStorage.getItem(GHOST_KEY) || '{}');
+    return d && typeof d === 'object' ? d : {};
+  } catch {
+    return {};
+  }
+}
+
+/** letzten eigenen Lauf auf dieser Tagesstrecke merken (ältere Tage fallen weg) */
+function saveOwnGhost(key: string, score: number, data: string) {
+  const day = key.slice(0, 10);
+  const all = ownGhosts();
+  const keep: Record<string, { s: number; d: string }> = {};
+  for (const [k, v] of Object.entries(all)) if (k.startsWith(day)) keep[k] = v;
+  keep[key] = { s: score, d: data };
+  try {
+    localStorage.setItem(GHOST_KEY, JSON.stringify(keep));
+  } catch {
+    /* Speicher voll oder privat: dann eben ohne */
+  }
+}

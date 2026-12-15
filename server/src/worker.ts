@@ -1,6 +1,8 @@
 // Bestenliste für Shred Park (Cloudflare Worker + D1).
 //   GET  /top?period=all|week|day&me=<pub>  -> { top: [{ name, score, pub }], me: { rank, score } | null }
 //   POST /submit { pid, token?, score, secs } -> { ok, pub, name }
+//   POST /submit kann { course, ghost } mitschicken: Fahrlinie für die Tagesstrecke (nur der beste Lauf je Spieler)
+//   GET  /ghosts?course=<tag>:<welt>           -> { ghosts: [{ name, score, pub, data }] } (die besten 4)
 //   POST /event { ev }                         -> zählt Schritte im Spiel (einmal je Gerät, z. B. erster Lauf)
 //   GET  /stats (Header x-stats-key)           -> Zahlen für die Statistik-Seite (nur mit Schlüssel)
 // Namen: CrazyGames-Name aus dem geprüften Anmelde-Nachweis (RS256, JWKS von CrazyGames),
@@ -42,6 +44,10 @@ function gameOrigin(req: Request) {
 
 const EVENTS = new Set(['open', 'play', 'run1', 'run2', 'run3', 'run5', 'run7', 'run10', 't5', 't15', 't30', 'back']);
 const EV_IP_MAX = 60;
+/** Tagesstrecke: UTC-Tag und Welt 0-4 */
+const COURSE_RE = /^\d{4}-\d{2}-\d{2}:[0-4]$/;
+const GHOST_MAX = 48_000;
+const GHOSTS_KEEP = 10;
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -148,7 +154,7 @@ async function top(env: Env, url: URL) {
 }
 
 async function submit(req: Request, env: Env) {
-  let body: { pid?: unknown; token?: unknown; score?: unknown; secs?: unknown };
+  let body: { pid?: unknown; token?: unknown; score?: unknown; secs?: unknown; course?: unknown; ghost?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -207,7 +213,31 @@ async function submit(req: Request, env: Env) {
        ON CONFLICT(h) DO UPDATE SET players = players + ?2, newp = newp + ?3, subs = subs + 1, amount = amount + ?4, best = MAX(best, ?4)`,
     ).bind(hour, newInHour, prev ? 0 : 1, score),
   ]);
+  // Fahrlinie für die Tagesstrecke: nur heute oder gestern (Zeitzonen), nur wenn besser als der eigene bisherige
+  const course = typeof body.course === 'string' ? body.course : '';
+  const ghost = typeof body.ghost === 'string' ? body.ghost : '';
+  const cday = course.slice(0, 10);
+  if (COURSE_RE.test(course) && (cday === dy || cday === dayKey(now - 24 * HOUR_MS) || cday === dayKey(now + 24 * HOUR_MS)) && ghost.length > 100 && ghost.length <= GHOST_MAX && /^[A-Za-z0-9+/=]+$/.test(ghost)) {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO ghosts (course, pid, pub, name, score, ts, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(course, pid) DO UPDATE SET name = ?4, score = ?5, ts = ?6, data = ?7 WHERE ?5 > ghosts.score`,
+      ).bind(course, pid, pub, name, score, now, ghost),
+      env.DB.prepare(`DELETE FROM ghosts WHERE course = ?1 AND pid NOT IN (SELECT pid FROM ghosts WHERE course = ?1 ORDER BY score DESC, ts ASC LIMIT ${GHOSTS_KEEP})`).bind(course),
+    ]);
+    if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM ghosts WHERE ts < ?1').bind(now - 3 * 24 * HOUR_MS).run();
+  }
   return json({ ok: true, pub, name });
+}
+
+/** Die besten Fahrlinien einer Tagesstrecke */
+async function ghosts(env: Env, url: URL) {
+  const course = url.searchParams.get('course') || '';
+  if (!COURSE_RE.test(course)) return json({ error: 'course' }, 422);
+  const res = await env.DB.prepare('SELECT name, score, pub, data FROM ghosts WHERE course = ?1 ORDER BY score DESC, ts ASC LIMIT 4')
+    .bind(course)
+    .all<{ name: string; score: number; pub: string; data: string }>();
+  return json({ course, ghosts: res.results }, 200, { 'cache-control': 'public, max-age=30' });
 }
 
 /** Ein Schritt im Spiel (Trichter): je Tag und Schritt nur ein Zähler, keine Kennung wird gespeichert */
@@ -276,6 +306,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (req.method === 'GET' && url.pathname === '/top') return await top(env, url);
+      if (req.method === 'GET' && url.pathname === '/ghosts') return await ghosts(env, url);
       if (req.method === 'POST' && (url.pathname === '/submit' || url.pathname === '/event') && !gameOrigin(req)) return json({ error: 'origin' }, 403);
       if (req.method === 'POST' && url.pathname === '/submit') return await submit(req, env);
       if (req.method === 'GET' && url.pathname === '/stats') return await stats(req, env);
