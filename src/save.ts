@@ -90,6 +90,24 @@ export function ahead(a: SaveData, b: SaveData) {
   return a.xp - b.xp || a.runs - b.runs || a.rev - b.rev;
 }
 
+/** unter diesem Namen bleibt ein verdrängter Stand liegen: SAVE_KEY~Kennung@Name (Gast: ohne Namen) */
+const parkKey = (user: string | null, sid: string) => SAVE_KEY + '~' + sid + '@' + (user ?? '');
+
+/** Ein Stand weicht einem Stand anderer Herkunft: unter seiner Kennung ablegen, statt ihn zu überschreiben. Liegt dort schon ein weiterer, bleibt der. */
+function park(user: string | null, s: SaveData) {
+  if (!s.sid || blank(s)) return;
+  try {
+    const k = parkKey(user, s.sid);
+    const old = localStorage.getItem(k);
+    if (!old || ahead(s, parseSave(old)) > 0) localStorage.setItem(k, JSON.stringify(s));
+  } catch {
+    /* privater Modus oder Speicher voll */
+  }
+}
+
+/** zwei Stände mit verschiedener Kennung stammen nicht voneinander ab */
+const stranger = (a: SaveData, b: SaveData) => !!a.sid && !!b.sid && a.sid !== b.sid;
+
 /**
  * Spielstand mit dem CrazyGames-Konto verbinden (einmal beim Laden, nach dem Start des SDK).
  * Ab dann geht jedes Speichern auch an die Plattform. Rückgabe: der Stand, mit dem weitergespielt wird,
@@ -98,9 +116,15 @@ export function ahead(a: SaveData, b: SaveData) {
  * Regeln (kein Stand geht verloren, kein Konto bekommt den Stand eines anderen):
  * - Jeder hat seinen eigenen lokalen Stand: Gäste unter SAVE_KEY, ein Konto unter SAVE_KEY@Name.
  *   Es gewinnt der weitere aus lokalem Stand und Plattform (anderes Gerät, oder die Plattform kam nicht mehr zum Speichern).
- *   Ausnahme: Der Stand eines Kontos auf dem Gerät und der bei der Plattform haben verschiedene Kennungen (sid), stammen
+ * - Ausnahme: Der Stand eines Kontos auf dem Gerät und der bei der Plattform haben verschiedene Kennungen (sid), stammen
  *   also nicht voneinander ab. Das passiert, wenn die Plattform beim ersten Anmelden hier nichts lieferte (Zeitüberschreitung)
- *   und der Gast-Stand zum Konto-Stand wurde. Dann gilt die Plattform, wie bei jeder Anmeldung; der Gast-Stand bleibt liegen.
+ *   und der Gast-Stand zum Konto-Stand wurde. Dann gilt die Plattform, wie bei jeder Anmeldung. Der verdrängte Stand bleibt
+ *   unter seiner Kennung liegen (parkKey) und kommt zurück, sobald die Plattform wieder einen Stand seiner Herkunft liefert.
+ *   Nicht die Plattform gilt in drei Fällen:
+ *   1. Im Speicher liegt noch, was diese Sitzung dort zuletzt gesehen hat (Anmeldung mitten im Spiel, der Speicher ist
+ *      noch der des Gastes): der Stand des Kontos auf dem Gerät bleibt, geschrieben wird erst nach dem nächsten Abgleich.
+ *   2. Die Plattform liefert den Gast-Stand dieses Geräts (sie hat ihn in ein Konto ohne Stand übernommen): der weitere gewinnt.
+ *   3. Der Gast-Stand ist noch von vor 6.2 (ohne Kennung): der weitere gewinnt.
  * - Erstes Mal mit einem Konto auf diesem Gerät: Hat das Konto noch nichts (oder nur einen leeren Stand, mit dem
  *   nie gefahren wurde), zieht der Gast-Stand ins Konto um (so macht es auch das SDK). Ein Stand von vor 6.2 (da gab es nur das Gerät) wird einmalig auch mit einem
  *   vorhandenen Konto-Stand verglichen; der weitere gewinnt. Der Stand unter SAVE_KEY bleibt dabei liegen.
@@ -115,7 +139,7 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   }
   const cloud = raw ? parseSave(raw) : null;
   // dort liegt genau das, was wir zuletzt selbst geschrieben haben: nach einer Anmeldung mitten im Spiel heißt das,
-  // die Plattform hat den Gast-Stand ins (bis dahin leere) Konto übernommen
+  // die Plattform hat den Gast-Stand ins (bis dahin leere) Konto übernommen, oder sie hat ihren Speicher noch nicht getauscht
   const ours = raw !== null && raw === cloudSeen;
   cloudStore = store;
   cloudSeen = raw;
@@ -128,11 +152,25 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   let local: SaveData | null = key === loadedFrom ? cur : null;
   // der eigene Stand dieses Kontos auf dem Gerät (nicht der übernommene Gast-Stand)
   let own = user ? local : null;
+  // was bisher unter diesem Schlüssel lag, und der Gast-Stand, wie er gespeichert ist
+  let had: SaveData | null = null;
+  let guest: SaveData | null = null;
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
+    had = local && !blank(local) ? local : null;
     // ein leerer eigener Stand (einmal angemeldet geöffnet, nie gefahren) zählt wie keiner
-    own = user && local && !blank(local) ? local : null;
+    own = user ? had : null;
+    if (user) {
+      const json = localStorage.getItem(SAVE_KEY);
+      guest = json ? parseSave(json) : null;
+      // Die Plattform liefert eine Herkunft, zu der hier noch ein früher verdrängter Stand dieses Kontos liegt: der kommt zurück
+      if (!ours && cloud && cloud.sid && !blank(cloud) && (!own || own.sid !== cloud.sid)) {
+        const pj = localStorage.getItem(parkKey(user, cloud.sid));
+        const parked = pj ? parseSave(pj) : null;
+        if (parked && parked.sid === cloud.sid && !blank(parked)) own = local = parked;
+      }
+    }
     if (!own && user && (!cloud || blank(cloud) || legacy || ours)) local = read(SAVE_KEY) ?? local;
     localStorage.setItem(LINKED_KEY, user ?? '');
   } catch {
@@ -165,20 +203,30 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
       }
     }
   };
-  let foreign = !!own && !!cloud && !blank(cloud) && !!own.sid && !!cloud.sid && own.sid !== cloud.sid;
-  if (foreign) {
+  let best: SaveData;
+  if (local && cloud) {
+    const foreign = !!own && !blank(cloud) && stranger(own, cloud);
+    if (foreign && ours) {
+      // Ausnahme 1: der Speicher ist (noch) nicht der des Kontos, also auch nichts hineinschreiben
+      best = local;
+      remote = null;
+    }
+    // Ausnahmen 2 und 3 (siehe oben): sonst gilt bei fremder Herkunft die Plattform
+    else if (foreign && !(guest && (!guest.sid || guest.sid === cloud.sid))) best = cloud;
+    else best = ahead(cloud, local) > 0 ? cloud : local;
+  } else best = local ?? cloud ?? parseSave(null);
+  // Wer einem Stand anderer Herkunft weicht, bleibt unter seiner Kennung auf dem Gerät liegen
+  if (had && best !== had && stranger(had, best)) {
+    park(user, had);
+    // Was in einer Sitzung ohne Plattform auf der Kopie des Gast-Stands dazukam, geht außerdem an den Gast-Stand zurück
     try {
-      const json = localStorage.getItem(SAVE_KEY);
-      const guest = json ? parseSave(json) : null;
-      // Der Gast-Stand ist noch von vor 6.2 (ohne Kennung): die Kopie stammt von ihm, und für ihn gilt "der weitere gewinnt".
-      if (guest && !guest.sid) foreign = false;
-      // Was in der Sitzung ohne Plattform auf der Kopie dazukam, geht an den Gast-Stand zurück, statt zu verfallen.
-      else if (guest && guest.sid === own!.sid && ahead(own!, guest) > 0) localStorage.setItem(SAVE_KEY, JSON.stringify(own));
+      if (guest && guest.sid === had.sid && ahead(had, guest) > 0) localStorage.setItem(SAVE_KEY, JSON.stringify(had));
     } catch {
       /* privater Modus */
     }
   }
-  const best = local && cloud ? (foreign || ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
+  // ... und ebenso, was gleich bei der Plattform überschrieben wird
+  if (cloud && remote && best !== cloud && stranger(cloud, best)) park(user, cloud);
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
   return best === cur ? null : best;

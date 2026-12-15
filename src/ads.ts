@@ -76,6 +76,7 @@ function sdkAllows(info: unknown, p: Placement): boolean {
 export class Ads {
   mode: AdMode = 'off';
   private sdk: CgSdk | null = null;
+  private store: NonNullable<CgSdk['data']> | null = null;
   private playing = false;
   /** was die Plattform zuletzt gemeldet bekam, und wann [Stopp, Start] */
   private told = false;
@@ -200,9 +201,17 @@ export class Ads {
     }
   }
 
-  /** Spielstand-Speicher der Plattform (falls vorhanden): hängt am CrazyGames-Konto, Gäste bleiben auf dem Gerät */
+  /**
+   * Spielstand-Speicher der Plattform (falls vorhanden): hängt am CrazyGames-Konto, Gäste bleiben auf dem Gerät.
+   * Nach einer Anmeldung mitten im Spiel legt das SDK ein neues Objekt an (sdk.data ist dann der Speicher des Kontos).
+   * Darum geht nie das Objekt selbst hinaus: jeder Aufruf fragt beim gerade gültigen nach.
+   */
   get data() {
-    return this.sdk?.data ?? null;
+    if (!this.sdk?.data) return null;
+    return (this.store ??= {
+      getItem: (k: string) => this.sdk!.data!.getItem(k),
+      setItem: (k: string, v: string) => this.sdk!.data!.setItem(k, v),
+    });
   }
 
   /**
