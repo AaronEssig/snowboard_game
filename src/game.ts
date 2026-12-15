@@ -51,6 +51,8 @@ const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 1
 const PLAY_KEYS = /^(Arrow(Left|Right|Up|Down)|[wasdqz ])$/i;
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
+/** so lange nach dem Zieleinlauf zählen Leertaste und Enter noch nicht als "Ride again" (Sekunden) */
+const END_KEY_WAIT = 0.6;
 /** Abfahrten pro Tag für den Tages-Bonus */
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
@@ -137,6 +139,8 @@ export class Game {
   finished = false;
   private finishT = 0;
   private endShown = false;
+  /** wann der Ergebnis-Bildschirm aufging (performance.now) */
+  private endAt = 0;
   private doubled = false;
   private lastSize: string | undefined;
   private menuTick = 0;
@@ -292,9 +296,8 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       // wer Tasten benutzt, bekommt Tasten-Hinweise (auch nach einem Tipp auf den Touchscreen des Laptops)
       if (this.isTouch && PLAY_KEYS.test(e.key)) this.setTouch(false);
-      if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
-      if (this.endShown && e.key !== 'r' && e.key !== 'R' && e.key !== 'Enter' && e.key !== ' ') this.stopAuto();
-      if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
+      if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
+      if (this.endShown && !e.repeat) this.endKey(e);
       if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
@@ -1723,6 +1726,7 @@ export class Game {
     // von selbst weiter nur, wenn in diesem Lauf wirklich jemand gefahren ist: ein offen gelassener Tab
     // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
     this.autoT = this.acted ? AUTO_AGAIN : -1;
+    this.endAt = performance.now();
     again.style.setProperty('--auto', '0');
     again.classList.toggle('auto', this.acted);
     $('runEnd').classList.remove('hidden');
@@ -1731,6 +1735,28 @@ export class Game {
     if (best) this.ads.happytime();
     this.syncBanners();
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  /**
+   * Tasten auf dem Ergebnis-Bildschirm: R, Enter und Leertaste fahren weiter. Fahrtasten brechen den
+   * Countdown nicht ab (wer im Ziel noch lenkt, will nicht "anschauen"), alle anderen Tasten schon.
+   */
+  private endKey(e: KeyboardEvent) {
+    const k = e.key;
+    if (k === 'r' || k === 'R') {
+      if (this.state === 'ride' && !this.fading) this.rideAgain();
+      return;
+    }
+    if (k === ' ' || k === 'Enter') {
+      // auf einem anderen Knopf (Menu, Double it) gilt der Knopf; Enter auf "Ride again" klickt der Browser selbst.
+      // Kurz nach dem Zieleinlauf noch nicht: die Leertaste ist auch die Sprungtaste.
+      const btn = e.target instanceof HTMLButtonElement ? e.target : null;
+      const free = !btn || (k === ' ' && btn.id === 'runAgainBtn');
+      if (free && performance.now() - this.endAt > END_KEY_WAIT * 1000) this.rideAgain();
+      return;
+    }
+    if (PLAY_KEYS.test(k) || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return;
+    this.stopAuto();
   }
 
   private streakLine(html: string) {
