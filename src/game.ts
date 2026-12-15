@@ -671,7 +671,7 @@ export class Game {
     const left = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now;
     const m = Math.max(1, Math.ceil(left / 60000));
     const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
-    $('menuDay').innerHTML = `Daily track · new in <b>${t}</b>`;
+    $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
   }
 
   private rebuildCourse() {

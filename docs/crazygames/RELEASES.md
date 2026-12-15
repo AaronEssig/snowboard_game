@@ -17,4 +17,4 @@ Alte Live-Daten sind nicht genau bekannt ("?"). Am 14.12. vormittags war laut Nu
 | 5.6.1 | (gebaut 15.12., nicht hochgeladen?) | ? | Fahrmusik + Music-Schalter, Combo-FX, Rang nach dem Lauf, Sound/Musik getrennt, leisere Fahrgeräusche, Handy-HUD, neue Cover/Videos |
 | 6.0 | 15.12. 08:42 | 15.12. vormittags (hochgeladen) | 5 Welten (wechseln jede Abfahrt), Schneefall, Weltname beim Start + alles aus 5.6.1 |
 | 6.1 | 15.12. 12:27 | 15.12. ~12:30 | Ghosts (eigener letzter Lauf + Top 10 des Tages), "Last run"-Punkt auf der Fortschrittsleiste, keine Ghosts im allerersten Lauf, Trichter je Version, eine Tagesstrecke für alle, Serie bis ×1,5 mit Auto-Ride-again, Ghosts-Schalter im Pausenmenü |
-| 6.1.1 | 15.12. 12:45 | – | Countdown zur Tagesstrecke über Play |
+| 6.1.1 | 15.12. 12:57 | – | "New map in:"-Countdown über Play |
