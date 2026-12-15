@@ -1718,7 +1718,7 @@ export class Game {
     near.innerHTML = '';
     // knapp am eigenen Rekord vorbei: groß und motivierend, aber nur wenn es wirklich knapp ist
     if (!best && prevBest > 0 && total < prevBest && total > 0 && prevBest - total <= prevBest * 0.35) this.nearLine(`Only <b>${fmt(prevBest - total)}</b> to beat your best!`);
-    $('runRank').classList.add('hidden');
+    this.rankWait();
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
@@ -1730,7 +1730,8 @@ export class Game {
     this.lb.submit(total, r.t, { course: this.courseKey, ghost }).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
-      if (!this.endShown || !v.online) return;
+      if (!this.endShown) return;
+      if (!v.online) return $('runRank').classList.add('hidden');
       this.showRank(v);
     });
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
@@ -1819,9 +1820,25 @@ export class Game {
     $('runNear').appendChild(el);
   }
 
+  /** Rang-Zeile schon zeigen, während die Bestenliste antwortet (ohne Server gibt es keine) */
+  private rankWait() {
+    const el = $('runRank');
+    el.classList.toggle('hidden', !this.lb.online);
+    el.classList.add('wait');
+    el.classList.remove('first');
+    el.innerHTML = '<span class="rk-pos"><small>#</small>?</span><span class="rk-txt"><em>Today</em><span>Checking your rank…</span></span>';
+    // kommt keine Antwort (Server hängt), verschwindet die Zeile wieder
+    const seq = ++this.rankSeq;
+    setTimeout(() => {
+      if (seq === this.rankSeq && el.classList.contains('wait')) el.classList.add('hidden');
+    }, 8000);
+  }
+  private rankSeq = 0;
+
   /** Platz in der Tages-Bestenliste, groß, mit dem Abstand zum nächsten Platz */
   private showRank(v: LbView) {
     const el = $('runRank');
+    el.classList.remove('wait');
     const idx = v.rows.findIndex((x) => x.me);
     const rank = idx >= 0 ? idx + 1 : v.me?.rank ?? 0;
     const mine = idx >= 0 ? v.rows[idx].score : v.me?.score ?? 0;
@@ -1855,16 +1872,18 @@ export class Game {
     fill.style.transform = `scaleX(${before.into / before.need})`;
     const ups$ = $('runUps');
     ups$.innerHTML = '';
-    const addReward = () => {
-      if (!reward) return;
-      const li = document.createElement('li');
-      li.className = reward[0];
-      li.innerHTML = `<b></b><span></span>`;
-      li.querySelector('b')!.textContent = reward[1];
-      li.querySelector('span')!.textContent = reward[2];
-      ups$.appendChild(li);
-    };
-    if (!ups.length) addReward();
+    // die Zeile steht von Anfang an da (bei einem Level-Aufstieg noch unsichtbar), damit später nichts verrutscht
+    let line: HTMLElement | null = null;
+    if (reward) {
+      line = document.createElement('li');
+      line.className = reward[0];
+      line.innerHTML = `<b></b><span></span>`;
+      line.querySelector('b')!.textContent = reward[1];
+      line.querySelector('span')!.textContent = reward[2];
+      line.classList.toggle('wait', ups.length > 0);
+      ups$.appendChild(line);
+    }
+    const addReward = () => line?.classList.remove('wait');
     const toEnd = () => {
       fill.style.transition = '';
       fill.style.transform = `scaleX(${after.into / after.need})`;
