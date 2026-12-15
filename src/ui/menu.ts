@@ -395,7 +395,7 @@ export class Menu {
     this.body.appendChild(list);
     const note = document.createElement('p');
     note.className = 'panel-note';
-    note.textContent = 'Missions count across all your runs. Finish one and a harder one takes its place. Every run earns XP, and each new level gives a reward.';
+    note.textContent = 'Missions count across all your runs. Finish one and a new one takes its place. Every run earns XP, and each new level gives a reward.';
     this.body.appendChild(note);
   }
 

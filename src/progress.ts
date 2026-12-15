@@ -96,18 +96,43 @@ export function missionProgress(m: Mission) {
   return `${fmt(m.n)}/${fmt(m.target)}`;
 }
 
-function newMission(s: SaveData, skip: MissionKind[]): Mission {
-  const tier = Math.min(5, Math.floor(s.missionsDone / 3));
-  const pool = (Object.keys(TARGETS) as MissionKind[]).filter((k) => !skip.includes(k));
-  const k = pool[Math.floor(Math.random() * pool.length)];
-  return { k, target: TARGETS[k][tier], n: 0, tier, done: false };
+/** Missionen, die Können verlangen: höchstens eine davon gleichzeitig, damit nie alle drei Plätze festhängen */
+const HARD_KINDS: MissionKind[] = ['spins', 'fire', 'combo', 'runScore'];
+/** ON FIRE braucht 7.000 gesicherte Combo-Punkte in einem Lauf: als Mission erst, wenn der beste Lauf klar darüber liegt */
+const FIRE_FROM = 10_000;
+
+/** Bestwert-Missionen richten sich nach dem eigenen Rekord: gut 10 % darüber, nie über dem Stufen-Ziel */
+function ownTarget(s: SaveData, k: MissionKind, tier: number) {
+  const top = TARGETS[k][tier];
+  if (!MAX_KINDS.includes(k)) return top;
+  const record = k === 'combo' ? s.best : s.bestRun;
+  return Math.min(top, Math.max(TARGETS[k][0] / 2, Math.ceil((record * 1.1) / 500) * 500));
 }
 
-/** Immer drei Missionen; erledigte werden (zwischen den Läufen) durch neue ersetzt. */
+function newMission(s: SaveData, skip: MissionKind[]): Mission {
+  const tier = Math.min(5, Math.floor(s.missionsDone / 3));
+  const hard = s.missions.some((m) => HARD_KINDS.includes(m.k));
+  const pool = (Object.keys(TARGETS) as MissionKind[]).filter(
+    (k) => !skip.includes(k) && !(hard && HARD_KINDS.includes(k)) && !(k === 'fire' && s.bestRun < FIRE_FROM),
+  );
+  const k = pool[Math.floor(Math.random() * pool.length)];
+  return { k, target: ownTarget(s, k, tier), n: 0, tier, done: false };
+}
+
+/**
+ * Immer drei Missionen; erledigte werden (zwischen den Läufen) durch neue ersetzt, nie durch dieselbe Art.
+ * Alte Spielstände: zu hohe Bestwert-Ziele werden einmal auf den eigenen Rekord gesenkt, eine ON-FIRE-Mission
+ * ohne Fortschritt wird getauscht, solange ON FIRE außer Reichweite ist.
+ */
 export function refillMissions(s: SaveData) {
   const valid = (m: Mission) => m && typeof m.k === 'string' && m.k in TARGETS && typeof m.n === 'number' && typeof m.target === 'number';
-  s.missions = s.missions.filter((m) => valid(m) && !m.done);
-  while (s.missions.length < 3) s.missions.push(newMission(s, s.missions.map((m) => m.k)));
+  const gone = s.missions.filter((m) => valid(m) && m.done).map((m) => m.k);
+  s.missions = s.missions.filter((m) => valid(m) && !m.done && !(m.k === 'fire' && m.n === 0 && s.bestRun < FIRE_FROM));
+  for (const m of s.missions) {
+    const own = ownTarget(s, m.k, 5);
+    if (MAX_KINDS.includes(m.k) && m.n < own) m.target = Math.min(m.target, own);
+  }
+  while (s.missions.length < 3) s.missions.push(newMission(s, [...gone, ...s.missions.map((m) => m.k)]));
 }
 
 /**
