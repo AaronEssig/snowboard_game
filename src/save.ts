@@ -1,4 +1,5 @@
 // Spielstand im localStorage (mit Absicherung, falls Speicher gesperrt ist).
+// Auf CrazyGames zusätzlich im Data-Modul des SDK: dort hängt er am Konto und wandert auf andere Geräte mit.
 import { STARTER } from './config';
 import type { Mission } from './progress';
 
@@ -48,6 +49,8 @@ export interface SaveData {
   todayRuns: number;
   /** erster Spieltag (lokales Datum); leer = Spielstand von vor 5.5 */
   firstDay: string;
+  /** Zähler: so oft wurde gespeichert. Bei gleichem Fortschritt gilt der Stand mit dem höheren Zähler als neuer */
+  rev: number;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -55,8 +58,73 @@ export const SAVE_KEY = 'shred-park-v1' + ((import.meta.env.VITE_SAVE_SUFFIX as 
 export const SCORE_VER = 3;
 
 let remote: ((json: string) => void) | null = null;
-export function setRemoteSave(fn: (json: string) => void) {
-  remote = fn;
+
+/** Speicher der Plattform (CrazyGames Data-Modul): gleiche Aufrufe wie localStorage, kann Fehler werfen */
+export interface CloudStore {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+}
+
+/** wem der lokale Stand gehört: Gäste (und alles vor 6.2) liegen unter SAVE_KEY, ein CrazyGames-Konto unter SAVE_KEY@Name */
+const keyFor = (user: string | null) => (user ? SAVE_KEY + '@' + user : SAVE_KEY);
+/** hierhin wird lokal gespeichert, und von hier stammt der beim Start geladene Stand */
+let localKey = SAVE_KEY;
+let loadedFrom = SAVE_KEY;
+/** wer hier zuletzt gespielt hat (Kontoname, leer = Gast); fehlt = der Stand wurde noch nie mit der Plattform abgeglichen */
+const LINKED_KEY = 'shred-park-linked' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+
+/** Welcher Stand ist weiter? > 0: a. XP und Läufe sinken nie; bei Gleichstand zählt, was zuletzt gespeichert wurde */
+export function ahead(a: SaveData, b: SaveData) {
+  return a.xp - b.xp || a.runs - b.runs || a.rev - b.rev;
+}
+
+/**
+ * Spielstand mit dem CrazyGames-Konto verbinden (einmal beim Laden, nach dem Start des SDK).
+ * Ab dann geht jedes Speichern auch an die Plattform. Rückgabe: der Stand, mit dem weitergespielt wird,
+ * wenn es nicht der schon geladene ist; sonst null.
+ *
+ * Regeln (kein Stand geht verloren, kein Konto bekommt den Stand eines anderen):
+ * - Jeder hat seinen eigenen lokalen Stand: Gäste unter SAVE_KEY, ein Konto unter SAVE_KEY@Name.
+ *   Es gewinnt der weitere aus lokalem Stand und Plattform (anderes Gerät, oder die Plattform kam nicht mehr zum Speichern).
+ * - Erstes Mal mit einem Konto auf diesem Gerät: Hat das Konto noch nichts, zieht der Gast-Stand ins Konto um
+ *   (so macht es auch das SDK). Ein Stand von vor 6.2 (da gab es nur das Gerät) wird einmalig auch mit einem
+ *   vorhandenen Konto-Stand verglichen; der weitere gewinnt. Der Stand unter SAVE_KEY bleibt dabei liegen.
+ */
+export function linkCloud(cur: SaveData, store: CloudStore, user: string | null): SaveData | null {
+  let raw: string | null;
+  try {
+    raw = store.getItem(SAVE_KEY);
+  } catch {
+    // Data-Modul nicht eingeschaltet: weiter nur lokal, wie bisher
+    return null;
+  }
+  const cloud = typeof raw === 'string' && raw ? parseSave(raw) : null;
+  const key = keyFor(user);
+  const read = (k: string) => {
+    if (k === loadedFrom) return cur;
+    const json = localStorage.getItem(k);
+    return json ? parseSave(json) : null;
+  };
+  let local: SaveData | null = key === loadedFrom ? cur : null;
+  try {
+    const legacy = localStorage.getItem(LINKED_KEY) === null;
+    local = read(key);
+    if (!local && user && (!cloud || legacy)) local = read(SAVE_KEY);
+    localStorage.setItem(LINKED_KEY, user ?? '');
+  } catch {
+    /* privater Modus: dann gibt es nur den Stand der Plattform */
+  }
+  localKey = key;
+  remote = (json) => {
+    try {
+      store.setItem(SAVE_KEY, json);
+    } catch {
+      // Plattform nimmt nichts mehr an: lokal läuft es weiter
+      remote = null;
+    }
+  };
+  const best = local && cloud ? (ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
+  return best === cur ? null : best;
 }
 
 export const DEFAULT_SAVE: SaveData = {
@@ -88,10 +156,18 @@ export const DEFAULT_SAVE: SaveData = {
   todayDay: '',
   todayRuns: 0,
   firstDay: '',
+  rev: 0,
 };
 
 export function load(): SaveData {
   try {
+    // zuletzt hat hier ein Konto gespielt: mit dessen Stand anfangen (meist stimmt das, dann muss nach dem SDK-Start nichts umgebaut werden)
+    const last = localStorage.getItem(LINKED_KEY);
+    const mine = last ? localStorage.getItem(keyFor(last)) : null;
+    if (mine) {
+      loadedFrom = localKey = keyFor(last);
+      return parseSave(mine);
+    }
     return parseSave(localStorage.getItem(SAVE_KEY));
   } catch {
     return structuredClone(DEFAULT_SAVE);
@@ -128,9 +204,10 @@ export function parseSave(raw: string | null): SaveData {
 }
 
 export function save(d: SaveData) {
+  d.rev++;
   const json = JSON.stringify(d);
   try {
-    localStorage.setItem(SAVE_KEY, json);
+    localStorage.setItem(localKey, json);
   } catch {
     // privater Modus o. ä.: einfach weiterspielen
   }

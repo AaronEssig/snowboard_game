@@ -17,7 +17,7 @@ import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
 import { startMenuSnow } from './ui/menufx';
-import { load, save, SaveData } from './save';
+import { load, save, linkCloud, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
@@ -450,14 +450,22 @@ export class Game {
 
   async boot() {
     await this.ads.init();
+    this.ads.loadingStart();
+    const user = await this.ads.userName();
+    // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
+    const store = this.ads.data;
+    if (store) {
+      const s = linkCloud(this.save, store, user);
+      if (s) this.adoptSave(s);
+      this.persist();
+    }
     this.funnel = new Funnel(this.save.runs > 0);
     // CrazyGames-Name für die Bestenliste (Gäste: "Rider" + Ziffern)
-    this.lb.setUser(await this.ads.userName(), () => this.ads.userToken());
+    this.lb.setUser(user, () => this.ads.userToken());
     this.ads.onAuth((name) => {
       this.lb.setUser(name);
       this.lbPanel.refresh();
     });
-    this.ads.loadingStart();
     try {
       await Promise.race([
         Promise.all([document.fonts.load("400 40px 'Lilita One'"), document.fonts.load("900 20px 'Nunito'"), document.fonts.load("800 20px 'Nunito'")]),
@@ -480,6 +488,28 @@ export class Game {
     if (this.save.runs === 0 && (this.save.tutAir & 7) !== 7) this.introGate();
     else this.menu.show(true);
     this.syncBanners();
+  }
+
+  /**
+   * Mit einem anderen Spielstand weitermachen (Stand aus dem Konto, nur beim Laden vor dem ersten Bild).
+   * Das Objekt bleibt dasselbe, weil Menü und Fenster daran hängen.
+   */
+  private adoptSave(s: SaveData) {
+    const cur = this.save as unknown as Record<string, unknown>;
+    for (const k of Object.keys(cur)) delete cur[k];
+    Object.assign(this.save, s);
+    if (this.save.musicOff === undefined) this.save.musicOff = !!this.save.muted;
+    refillMissions(this.save);
+    this.audio.musicOff = !!this.save.musicOff;
+    this.audio.muted = this.save.muted;
+    this.syncSound();
+    $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
+    // Welt und Streckenlänge hängen an der Zahl der Läufe
+    this.applyPalette(this.save.runs % PALETTES.length);
+    if (this.course.finish !== courseLength(this.save.runs, this.save.runLen)) this.rebuildCourse();
+    else this.loadGhosts();
+    this.applyLoadout();
+    this.menu.refresh();
   }
 
   /** Erststart: schon in der Fahr-Ansicht am Start, eingefroren, bis getippt oder eine Taste gedrückt wird. */
