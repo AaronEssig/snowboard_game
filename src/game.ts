@@ -1959,8 +1959,11 @@ export class Game {
     }
     if (todayGift) this.log({ ev: 'todayGoal' });
     this.showMissions();
-    // alle drei Zeilen belegt (Belohnung, nächstes Ziel, Mission): auf kleinen Bildschirmen rückt die Karte enger zusammen
-    $('runEnd').classList.toggle('full', ['runUps', 'runToday', 'runMissions'].every((id) => $(id).childElementCount > 0));
+    // alle drei Zeilen belegt (Belohnung, nächstes Ziel, Mission): auf kleinen Bildschirmen rückt die Karte enger zusammen;
+    // ebenso mit zwei der drei ("two": die beiden teilen sich dort eine Zeile)
+    const rows = ['runUps', 'runToday', 'runMissions'].filter((id) => $(id).childElementCount > 0).length;
+    $('runEnd').classList.toggle('full', rows === 3);
+    $('runEnd').classList.toggle('two', rows === 2);
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
     near.innerHTML = '';
