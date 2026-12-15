@@ -47,6 +47,8 @@ const FREE_CRATE_GAP = 10 * 60_000;
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
 /** Abfahrten pro Tag für die Gratis-Kiste */
+/** Sekunden bis zum automatischen Ride again */
+const AUTO_AGAIN = 6;
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
 const TODAY_BONUS = 2000;
@@ -99,6 +101,10 @@ export class Game {
   private rodeOn = '';
   /** Läufe in dieser Sitzung (für Werbepause und Tagesbonus-Hinweis) */
   private sessionRuns = 0;
+  /** Läufe direkt hintereinander (Ride again); "Menu" setzt zurück */
+  private chain = 0;
+  /** Countdown bis zum automatischen "Ride again" (Sekunden), < 0 = aus */
+  private autoT = -1;
   /** Sitzungslauf, nach dem zuletzt eine Video-Pause kam */
   private adAtRun = 0;
   /** Luft-Tutorial: Wartezeit im aktuellen Sprung und ignorierte Sprünge */
@@ -221,6 +227,10 @@ export class Game {
       this.backToTop();
     });
     $('runAgainBtn').addEventListener('click', () => this.rideAgain());
+    // wer den Endbildschirm anfasst, will schauen: dann nicht automatisch weiter
+    $('runEnd').addEventListener('pointerdown', (e) => {
+      if (!(e.target as HTMLElement).closest('#runAgainBtn')) this.stopAuto();
+    });
     $('runTopBtn').addEventListener('click', () => {
       this.audio.click();
       this.backToTop();
@@ -250,6 +260,7 @@ export class Game {
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
+      if (this.endShown && e.key !== 'r' && e.key !== 'R' && e.key !== 'Enter' && e.key !== ' ') this.stopAuto();
       if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
       if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
@@ -792,6 +803,8 @@ export class Game {
     $('fade').classList.add('on');
     this.input.enabled = false;
     this.endShown = false;
+    this.stopAuto();
+    if (!again) this.chain = 0;
     this.syncBanners();
     setTimeout(() => {
       // jeder Lauf in der nächsten Welt
@@ -1325,6 +1338,15 @@ export class Game {
     } else {
       this.finishT += dtReal;
       if (this.finishT > 0.8 && !this.endShown && !this.fading) this.showRunEnd();
+      // automatisch weiterfahren, solange niemand den Endbildschirm anfasst
+      if (this.endShown && !this.fading && this.autoT >= 0 && !document.hidden && !this.adOpen()) {
+        this.autoT -= dtReal;
+        $('runAgainBtn').style.setProperty('--auto', String(Math.min(1, 1 - this.autoT / AUTO_AGAIN)));
+        if (this.autoT <= 0) {
+          this.stopAuto();
+          this.rideAgain();
+        }
+      }
     }
 
     // Sicherheitsnetz: wer irgendwo festhängt, wird ein Stück weiter unten wieder abgesetzt
@@ -1463,7 +1485,8 @@ export class Game {
     // Golden Run und Serie: Bonus-Flocken aufs Konto (der Wert für die Bestenliste bleibt gleich)
     const sessionRun = ++this.sessionRuns;
     const golden = isGolden(this.save.runs);
-    const streak = streakBonus(sessionRun);
+    void sessionRun;
+    const streak = streakBonus(++this.chain);
     const goldBonus = golden ? total : 0;
     const streakPts = Math.round(total * streak);
     this.save.points += goldBonus + streakPts;
@@ -1536,13 +1559,39 @@ export class Game {
     dbl.querySelector('span')!.textContent = 'Double it';
     dbl.querySelector('use')?.setAttribute('href', '#i-play');
     $('doubleAmt').textContent = fmt(total * 2);
-    ($('runAgainBtn') as HTMLButtonElement).disabled = false;
+    const again = $('runAgainBtn') as HTMLButtonElement;
+    again.disabled = false;
+    // Serie: nächster Lauf direkt hinterher gibt mehr Flocken (höchstens ×1,5)
+    const nextMult = 1 + streakBonus(this.chain + 1);
+    again.textContent = `Ride again ×${nextMult.toFixed(1)}`;
+    if (streakPts > 0) this.streakLine(`Streak <b>×${(1 + streak).toFixed(1)}</b> · +${fmt(streakPts)} flakes`);
+    this.autoT = AUTO_AGAIN;
+    again.style.setProperty('--auto', '0');
+    again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
     if (best) this.ads.happytime();
     this.syncBanners();
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  private streakLine(html: string) {
+    const el = document.createElement('span');
+    el.className = 'streak';
+    el.innerHTML = html;
+    $('runNear').prepend(el);
+  }
+
+  /** Countdown fürs automatische Weiterfahren abbrechen */
+  private stopAuto() {
+    this.autoT = -1;
+    $('runAgainBtn').classList.remove('auto');
+  }
+
+  /** läuft gerade eine Werbung oder ein anderes Fenster über dem Endbildschirm? */
+  private adOpen() {
+    return this.paused || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
   }
 
   private goalLine(html: string) {
