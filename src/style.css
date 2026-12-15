@@ -1074,6 +1074,12 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .e-card .b-play { height: 50px; font-size: 24px; }
   .e-card .b-ad.big { height: 48px; }
 }
+/* sehr flache Fenster (kleine Handys quer, 568×320): die Zeile "Best trick" weicht, sonst stehen die Knöpfe unter dem Rand */
+@media (max-height: 340px) {
+  #runEnd { padding-top: calc(4px + var(--safe-t)); padding-bottom: calc(4px + var(--safe-b)); }
+  .e-card { padding: 8px 14px; row-gap: 4px; }
+  .e-trick { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   #crate::before, .d-gift, .ta-steps li.now, .badge.on, .e-title.best, .h-hype svg, body.on-fire #hud::before, .fx-rays, .fx-sp, .m-bottom .b-play { animation: none; }
@@ -1217,8 +1223,9 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 @media (prefers-reduced-motion: reduce) { .world-call { animation: none; opacity: 0; } }
 
 /* Serie: Ride again füllt sich und startet von selbst */
-#runAgainBtn { position: relative; overflow: hidden; isolation: isolate; }
-#runAgainBtn.auto::after { content: ''; position: absolute; inset: 0; width: calc(var(--auto, 0) * 100%); background: rgba(255, 255, 255, 0.45); z-index: -1; pointer-events: none; }
+#runAgainBtn { position: relative; isolation: isolate; }
+#runAgainBtn small { position: absolute; top: -11px; right: -8px; padding: 3px 9px 4px; border-radius: 999px; background: #fff; border: 3px solid var(--ink); font: 900 12px/1 var(--body); color: var(--pink); letter-spacing: 0.02em; text-transform: none; transform: rotate(4deg); white-space: nowrap; }
+#runAgainBtn.auto::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(255, 255, 255, 0.45) calc(var(--auto, 0) * 100%), transparent 0); z-index: -1; pointer-events: none; }
 .e-near .streak { color: #e5531a; }
 .e-near .streak b { color: #e5531a; }
 /* Handy hochkant: unter der Leiste steht der Punktestand, Beschriftung nur kurz am Start */

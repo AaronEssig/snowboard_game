@@ -129,6 +129,8 @@ export class Game {
   private tutSkips = 0;
   /** Sprünge, bei denen noch gar nichts gedrückt war: die zählen (zweimal) nicht als verpasst */
   private tutIdle = 0;
+  /** Station der Belohnungs-Straße, die an der Ziellinie gutgeschrieben wurde (für die Auswertung) */
+  private station: { run: number; r: Reward } | null = null;
   /** "hoch" kurz vor der Landung gedrückt (Spielzeit): wird direkt nach der Landung ein Sprung */
   private popBuf = -9;
   /** Stürze in diesem Lauf, weil eine Drehung nicht fertig wurde */
@@ -1668,6 +1670,10 @@ export class Game {
     this.endFire();
     this.goals.finish();
     this.save.runs++;
+    // Station der Belohnungs-Straße gleich hier gutschreiben: der Laufzähler wird jetzt gespeichert,
+    // die Auswertung kommt erst 0,8 s später (wer dazwischen schließt, bekäme die Station sonst nie)
+    this.station = rookieAt(this.save.runs);
+    if (this.station) this.grant(this.station.r);
     for (const n of [1, 2, 3, 5, 7, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
     this.rodeOn = localDay();
     this.mission('runs');
@@ -1708,7 +1714,7 @@ export class Game {
       this.grant(rw);
       ups.push({ level: L, reward: rw });
     }
-    // Tagesziel: 5 Abfahrten am Tag = Gratis-Kiste (Grund für noch ein paar Läufe und fürs Wiederkommen)
+    // Tagesziel: 5 Abfahrten am Tag = 2.000 Flocken (Grund für noch ein paar Läufe und fürs Wiederkommen)
     const today = localDay();
     if (this.save.todayDay !== today) {
       this.save.todayDay = today;
@@ -1725,31 +1731,41 @@ export class Game {
     const goldBonus = golden ? total : 0;
     const streakPts = Math.round(total * streak);
     this.save.points += goldBonus + streakPts;
-    // Rookie Road: feste Belohnungen auf dem Weg zu Lauf 10
-    const rookie = rookieAt(this.save.runs);
-    if (rookie) this.grant(rookie.r);
+    // Belohnungs-Straße: die Station dieses Laufs ist seit der Ziellinie gutgeschrieben (crossFinish)
+    const rookie = this.station;
+    this.station = null;
     this.persist();
-    // 5.5: Ergebnis-Bildschirm aufgeräumt. Höchstens eine Belohnungszeile, die wichtigste zuerst.
+    // 5.5: Ergebnis-Bildschirm aufgeräumt, eine Belohnungszeile. Sie nennt aber alles, was dieser Lauf gebracht hat:
+    // vorher stand dort nur das Wichtigste, Golden-Bonus oder Level-Belohnung kamen dann ohne ein Wort aufs Konto.
+    const won: [string, string, Reward][] = [];
+    if (rookie) won.push(['rookie', `Run ${this.save.runs}`, rookie.r]);
+    if (ups.length) won.push(['', `Level ${ups[ups.length - 1].level}`, ups[ups.length - 1].reward]);
+    if (goldBonus > 0) won.push(['gold', 'Golden run', { kind: 'points', n: goldBonus }]);
     let reward: [string, string, string] | null = null;
-    if (rookie) reward = ['rookie', `Run ${this.save.runs}`, rewardText(rookie.r) + (rookie.r.kind === 'crate' ? ' · open it in Crates' : '')];
-    else if (ups.length) {
-      const u = ups[ups.length - 1];
-      reward = ['', `Level ${u.level}`, rewardText(u.reward) + (u.reward.kind === 'crate' ? ' · open it in Crates' : '')];
-    } else if (goldBonus > 0) reward = ['gold', 'Golden run', `+${fmt(goldBonus + streakPts)} bonus flakes`];
-    else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
+    if (won.length) {
+      // mehrere Level auf einmal: alle Belohnungen zählen mit
+      const all = [...won.map((w) => w[2]), ...ups.slice(0, -1).map((u) => u.reward)];
+      const flakes = all.reduce((a, r) => a + (r.kind === 'points' ? r.n : 0), 0);
+      const crates = all.filter((r) => r.kind === 'crate').map((r) => rewardText(r));
+      const text = (crates.length ? '' : '+') + [...crates, ...(flakes > 0 ? [`${fmt(flakes)} flakes`] : [])].join(' + ') + (crates.length && won.length === 1 ? ' · open it in Crates' : '');
+      const title = won.length > 2 ? `${won[0][1]} + ${won.length - 1} more` : won.map((w) => w[1]).join(' + ');
+      reward = [goldBonus > 0 ? 'gold' : won[0][0], title, text];
+    } else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
     this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward);
-    // zweite Zeile: das Tagesziel, solange es läuft (wichtig fürs Weiterfahren)
-    if (runsToday < RUN_GOAL) {
+    // zweite Zeile: immer das nächste Ziel. Erst das Tagesziel, danach die nächste Station der Belohnungs-Straße.
+    const next = rookieNext(this.save.runs);
+    const row = (cls: string, head: string, text: string) => {
       const li = document.createElement('li');
-      li.className = 'today';
-      li.innerHTML = `<b>Today ${runsToday}/${RUN_GOAL}</b><span>${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes</span>`;
+      li.className = cls;
+      li.innerHTML = `<b></b><span></span>`;
+      li.querySelector('b')!.textContent = head;
+      li.querySelector('span')!.textContent = text;
       $('runToday').replaceChildren(li);
-    } else if (todayGift && reward && reward[0] !== 'today got') {
-      const li = document.createElement('li');
-      li.className = 'today got';
-      li.innerHTML = `<b>${RUN_GOAL} runs today</b><span>+${fmt(TODAY_BONUS)} flakes</span>`;
-      $('runToday').replaceChildren(li);
-    } else $('runToday').replaceChildren();
+    };
+    if (runsToday < RUN_GOAL) row('today', `Today ${runsToday}/${RUN_GOAL}`, `${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes`);
+    else if (todayGift && reward && reward[0] !== 'today got') row('today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`);
+    else if (next.run - this.save.runs > 1) row('today', `Run ${next.run}`, `${next.run - this.save.runs} more: ${rewardText(next.r)}`);
+    else $('runToday').replaceChildren();
     $('runRookie').classList.add('hidden');
     if (rookie) {
       this.audio.goal();
@@ -1766,8 +1782,7 @@ export class Game {
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
-    const rkNext = rookieNext(this.save.runs);
-    if (rkNext && rkNext.run === this.save.runs + 1) this.goalLine(`Next run: <b>${rewardText(rkNext.r)}</b>`);
+    if (next.run === this.save.runs + 1) this.goalLine(`Finish run ${next.run}: <b>${next.r.kind === 'points' ? '+' : ''}${rewardText(next.r)}</b>`);
     else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);
@@ -1801,8 +1816,8 @@ export class Game {
     again.disabled = false;
     // Serie: nächster Lauf direkt hinterher gibt mehr Flocken (höchstens ×1,5)
     const nextMult = 1 + streakBonus(this.chain + 1);
-    again.textContent = `Ride again ×${nextMult.toFixed(1)}`;
-    if (streakPts > 0) this.streakLine(`Streak <b>×${(1 + streak).toFixed(1)}</b> · +${fmt(streakPts)} flakes`);
+    again.innerHTML = `Ride again<small>+${Math.round((nextMult - 1) * 100)}% flakes</small>`;
+    if (streakPts > 0) this.streakLine(`${this.chain} runs in a row: <b>+${fmt(streakPts)}</b> flakes`);
     // von selbst weiter nur, wenn in diesem Lauf wirklich jemand gefahren ist: ein offen gelassener Tab
     // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
     this.autoT = this.acted ? AUTO_AGAIN : -1;

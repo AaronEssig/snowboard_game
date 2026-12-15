@@ -188,9 +188,25 @@ export const ROOKIE: { run: number; r: Reward }[] = [
   { run: 10, r: crate('c_pro') },
 ];
 export const ROOKIE_LEN = 10;
+/**
+ * Danach geht die Straße ohne Ende weiter, damit es immer ein nächstes Ziel gibt:
+ * jede 5. Abfahrt Flocken, jede 10. eine Powder Crate, jede 30. eine Pro Crate.
+ */
+export const ROAD_STEP = 5;
+const roadAt = (run: number): Reward | null =>
+  run <= ROOKIE_LEN || run % ROAD_STEP ? null : run % 30 === 0 ? crate('c_pro') : run % 10 === 0 ? crate('c_basic') : { kind: 'points', n: 5000 };
 /** nächste offene Station nach `runs` fertigen Läufen */
-export const rookieNext = (runs: number) => ROOKIE.find((x) => x.run > runs) ?? null;
-export const rookieAt = (runs: number) => ROOKIE.find((x) => x.run === runs) ?? null;
+export const rookieNext = (runs: number): { run: number; r: Reward } => {
+  const fix = ROOKIE.find((x) => x.run > runs);
+  if (fix) return fix;
+  const run = (Math.floor(runs / ROAD_STEP) + 1) * ROAD_STEP;
+  return { run, r: roadAt(run)! };
+};
+/** Station genau nach Lauf Nr. `runs` (oder null) */
+export const rookieAt = (runs: number): { run: number; r: Reward } | null => {
+  const r = ROOKIE.find((x) => x.run === runs)?.r ?? roadAt(runs);
+  return r ? { run: runs, r } : null;
+};
 
 // ---------------------------------------------------------------- Bonusläufe
 
