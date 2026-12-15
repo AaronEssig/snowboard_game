@@ -66,10 +66,11 @@ export interface CourseCaps {
 }
 
 /**
- * Flugzeit je Kicker-Größe, die mit jedem Board und bei jeder Anfahrt mindestens herauskommt (gemessen über die
- * Strecken von 60 Tagen: S ab 1,10 s, M ab 1,32, L ab 1,58, XL ab 1,98, XXL ab 2,23). Ändern sich die Kicker, neu messen.
+ * Flugzeit je Kicker-Größe, die mit jedem Board bei gerader Anfahrt mindestens herauskommt (gemessen über die Strecken
+ * von 60 Tagen: S ab 1,10 s, M ab 1,32, L ab 1,58, XL ab 1,98; der XXL gibt mit dem Leih-Board an einzelnen Tagen nur
+ * 2,16 s her, deshalb 2,1). Ändern sich die Kicker, neu messen.
  */
-export const AIR_OF: Record<string, number> = { S: 1.1, M: 1.3, L: 1.5, XL: 1.9, XXL: 2.2 };
+export const AIR_OF: Record<string, number> = { S: 1.1, M: 1.3, L: 1.5, XL: 1.9, XXL: 2.1 };
 
 /**
  * Längster Grind in m, den die Strecke sicher hergibt: das längste Rail abzüglich 7 m. An einzelnen Tagen kommt man auf
