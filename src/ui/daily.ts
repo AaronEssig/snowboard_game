@@ -20,6 +20,10 @@ export class DailyBox {
   constructor() {
     this.claim.addEventListener('click', () => this.press(false));
     this.dbl.addEventListener('click', () => this.press(true));
+    // Leertaste auf einem der Knöpfe: die Eingabe schluckt sie für das Spiel (Input, preventDefault), der Browser drückt dann nicht selbst
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === ' ' && !e.repeat && e.target instanceof HTMLButtonElement) e.target.click();
+    });
   }
 
   private press(double: boolean) {

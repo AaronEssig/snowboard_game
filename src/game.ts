@@ -349,7 +349,8 @@ export class Game {
       if (this.isTouch && PLAY_KEYS.test(e.key)) this.setTouch(false);
       if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown && !e.repeat) this.endKey(e);
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
+      // (eine gehaltene Taste startet nichts: wer auf dem Ergebnis "Menu" mit der Leertaste drückt und sie hält, will ins Menü)
+      if (!e.repeat && (e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
