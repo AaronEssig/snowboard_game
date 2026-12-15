@@ -46,6 +46,12 @@ export type BannerSize = { w: number; h: number };
 const DEMO_MIDGAME_GAP = 180_000;
 /** nach "gerade keine Werbung" den Knopf so lange ausblenden */
 const RETRY_MS = 90_000;
+/** Start der Fahrt erst nach dieser Zeit melden (ms): ein sofort widerrufener Start wird nie gesendet */
+const PLAY_WAIT = 120;
+/** das SDK nimmt gameplayStart und gameplayStop je nur einmal pro Sekunde an (ms, mit etwas Luft) */
+const SDK_THROTTLE = 1050;
+/** so lange darf eine Werbe-Anfrage ohne jede Antwort bleiben (ms), danach geht das Spiel weiter */
+const AD_REQUEST_MAX = 15_000;
 
 type Placement = 'rewarded' | 'midroll' | 'ingameBanner';
 
@@ -71,6 +77,10 @@ export class Ads {
   mode: AdMode = 'off';
   private sdk: CgSdk | null = null;
   private playing = false;
+  /** was die Plattform zuletzt gemeldet bekam, und wann [Stopp, Start] */
+  private told = false;
+  private toldAt = [-Infinity, -Infinity];
+  private playTimer = 0;
   private busy = false;
   private lastDemoMid = -Infinity;
   private banners = new Map<string, string>();
@@ -213,9 +223,32 @@ export class Ads {
     this.call(() => this.sdk!.game.loadingStop());
   }
 
+  /**
+   * Fahrt läuft / läuft nicht. Das SDK nimmt jede der beiden Meldungen nur einmal je Sekunde an und wirft
+   * die übrigen weg. "Restart" im Pausenmenü meldete Start, Stopp, Start in einer halben Sekunde: der letzte
+   * Start ging verloren, für die Plattform stand das Spiel den ganzen Lauf über still. Darum: Start kurz
+   * abwarten (ein sofort widerrufener wird nie gemeldet) und nie zweimal dasselbe innerhalb einer Sekunde.
+   */
   gameplay(on: boolean) {
     if (on === this.playing) return;
     this.playing = on;
+    clearTimeout(this.playTimer);
+    if (on) this.playTimer = window.setTimeout(() => this.tellPlay(), PLAY_WAIT);
+    else this.tellPlay();
+  }
+
+  private tellPlay() {
+    const on = this.playing;
+    if (on === this.told) return;
+    const i = on ? 1 : 0;
+    const wait = this.toldAt[i] + SDK_THROTTLE - performance.now();
+    if (wait > 0) {
+      clearTimeout(this.playTimer);
+      this.playTimer = window.setTimeout(() => this.tellPlay(), wait);
+      return;
+    }
+    this.told = on;
+    this.toldAt[i] = performance.now();
     this.call(() => (on ? this.sdk!.game.gameplayStart() : this.sdk!.game.gameplayStop()));
   }
 
@@ -245,15 +278,18 @@ export class Ads {
       this.setBusy(true);
       let started = false;
       const done = (e?: { code?: string }) => {
+        clearTimeout(guard);
         if (started) this.onAdAudio(false);
         if (e?.code === 'adsDisabled') this.allow.midgame = false;
         this.setBusy(false);
         resolve(started);
       };
+      const guard = this.adGuard(() => started, done);
       try {
         this.sdk!.ad.requestAd('midgame', {
           adStarted: () => {
             started = true;
+            this.setBusy(true);
             this.onAdAudio(true);
           },
           adFinished: () => done(),
@@ -274,14 +310,17 @@ export class Ads {
       this.setBusy(true);
       let started = false;
       const end = (ok: boolean) => {
+        clearTimeout(guard);
         if (started) this.onAdAudio(false);
         this.setBusy(false);
         resolve(ok);
       };
+      const guard = this.adGuard(() => started, () => end(false));
       try {
         this.sdk!.ad.requestAd('rewarded', {
           adStarted: () => {
             started = true;
+            this.setBusy(true);
             this.onAdAudio(true);
           },
           adFinished: () => end(true),
@@ -304,6 +343,17 @@ export class Ads {
         end(false);
       }
     });
+  }
+
+  /**
+   * Sicherung für die Anfrage: meldet das SDK weder Start noch Ende, bliebe das Spiel gesperrt (alle Knöpfe
+   * warten auf adFinished oder adError). Nach einer Weile ohne Antwort gilt die Anfrage als gescheitert.
+   * Ein Video, das schon läuft, wird nie abgebrochen; startet es doch noch, sperrt es wieder bis zu seinem Ende.
+   */
+  private adGuard(started: () => boolean, fail: () => void) {
+    return window.setTimeout(() => {
+      if (!started()) fail();
+    }, AD_REQUEST_MAX);
   }
 
   /** Banner in einen Container setzen (Container muss sichtbar sein und genau die Größe haben). */
@@ -347,14 +397,16 @@ export class Ads {
   }
 
   clearBanner(id: string) {
+    // erst das SDK räumen lassen: findet es seinen Banner im Container nicht mehr, führt es ihn weiter als offen
+    if (this.banners.has(id)) {
+      this.banners.delete(id);
+      this.call(() => this.sdk!.banner.clearBanner(id));
+    }
     const el = document.getElementById(id);
     if (el) {
       el.classList.remove('on', 'demo');
       el.innerHTML = '';
     }
-    if (!this.banners.has(id)) return;
-    this.banners.delete(id);
-    this.call(() => this.sdk!.banner.clearBanner(id));
   }
 
   /** Probe-Modus: Vollbild-Overlay mit Countdown statt echter Werbung. */
