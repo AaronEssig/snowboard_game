@@ -4,28 +4,33 @@
 Shred Park
 
 ## Description
-Drop into a brand-new snow park every run! Shred Park is a fast, one-thumb snowboarding game: every 60-second run builds a fresh random course with kickers, giant XXL jumps, a halfpipe, rails, boxes and rollers.
+Drop into a brand-new snow park every day! Shred Park is a fast, one-thumb snowboarding game. Every day brings one new track for everyone, with kickers, giant XXL jumps, a halfpipe, rails, boxes and rollers. A run takes about a minute, and every run takes you to one of 5 worlds, from Bluebird Alps to Powder Day.
 
-Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×4, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×2 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points, and climb the leaderboard: all time, this week and today.
+Pop off kickers, spin 360s and 1080s, throw flips and grabs, lock into rails and chain it all into combos. Every new trick in a row raises your multiplier up to ×3, but repeats are worth less, so mix it up. Bank big combos to fill the hype meter and go ON FIRE: all points ×1.5 for 8 seconds. Land clean for a speed boost, finish your run goals for bonus points, race the ghosts of today's top 10 and climb the leaderboard: today, this week and all time.
 
-Spend your points on faster boards with more pop and spin, from the Rental Plank all the way to Cloud Nine, or open crates for new board designs, outfits and snow trails, from Bunny Hill to Gold Peak.
+Spend your snowflakes on faster boards with more pop and spin, from the Rental Plank all the way to Cloud Nine, or open crates for new board designs, outfits and snow trails, from Bunny Hill to Gold Peak.
 
 Features:
-- A new random snow park every run, never the same line twice
+- One new track every day, the same for everyone: a fair daily leaderboard
+- Ghost riders: race your own last run and today's top 10
+- 5 worlds that change every run, one with real snowfall
 - One-thumb controls: swipe for spins, flips and grabs
-- Combo multiplier up to ×4 and an ON FIRE mode with double points
-- Leaderboard with all-time, weekly and daily top 10, shown with your CrazyGames name
+- Combo multiplier up to ×3 and an ON FIRE mode with ×1.5 points
+- Leaderboard with daily, weekly and all-time top 10, shown with your CrazyGames name
 - Kickers up to XXL, halfpipe, rails, boxes, gaps and rollers
 - 6 boards to buy and 52 cosmetics in 3 crates
-- Daily bonus streak, and 5 runs a day earn you a free crate
+- Levels, missions and a reward road: there is always a next reward
+- Daily bonus streak, and 5 runs a day earn you 2,000 bonus snowflakes
 - Short runs, perfect for quick sessions on desktop and mobile
-- Progress is saved automatically
+- Progress is saved to your CrazyGames account
 
 ## Controls
 Desktop:
 - A / D or Left / Right: steer
 - W, Up or Space: jump (also on flat snow and off rails)
 - In the air: Left / Right to spin, Up to flip, hold Down to grab
+- P: pause
+- On the result screen: Space or Enter to ride again
 
 Mobile:
 - Hold your thumb anywhere and drag sideways to steer

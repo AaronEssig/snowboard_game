@@ -18,3 +18,4 @@ Alte Live-Daten sind nicht genau bekannt ("?"). Am 14.12. vormittags war laut Nu
 | 6.0 | 15.12. 08:42 | 15.12. vormittags (hochgeladen) | 5 Welten (wechseln jede Abfahrt), Schneefall, Weltname beim Start + alles aus 5.6.1 |
 | 6.1 | 15.12. 12:27 | 15.12. ~12:30 | Ghosts (eigener letzter Lauf + Top 10 des Tages), "Last run"-Punkt auf der Fortschrittsleiste, keine Ghosts im allerersten Lauf, Trichter je Version, eine Tagesstrecke für alle, Serie bis ×1,5 mit Auto-Ride-again, Ghosts-Schalter im Pausenmenü |
 | 6.1.1 | 15.12. 12:57 | – | "New map in:"-Countdown über Play |
+| 6.2 | 15.12. (gebaut, noch nicht hochgeladen) | – | Spielstand im CrazyGames-Konto (Data-Modul), Werbe-Sperre, Gerät und sichere Ränder vom SDK, erster Lauf vereinfacht, Ergebnis-Karte nennt jede Belohnung, Belohnungs-Straße nach Lauf 10, Tagesbonus-Knopf im Menü, Missionen hängen nicht mehr, faires Fahrgefühl, Bestenliste öffnet auf Today, viele Fehler behoben |

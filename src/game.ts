@@ -1453,7 +1453,7 @@ export class Game {
     if (this.hype >= 1) this.startFire();
   }
 
-  /** ON FIRE: ein paar Sekunden doppelte Punkte, Flammen-Spur, alles glüht */
+  /** ON FIRE: ein paar Sekunden mehr Punkte (FIRE_MULT), Flammen-Spur, alles glüht */
   private startFire() {
     this.hype = 0;
     this.fireT = FIRE_T;

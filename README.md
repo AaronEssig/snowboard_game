@@ -1,6 +1,6 @@
 # Shred Park
 
-Schnelles Low-Poly-Snowboardspiel für den Browser (Three.js, Vite, TypeScript). Ein Lauf dauert etwa eine Minute: Jede Abfahrt erzeugt einen neuen Park mit Kickern, Big Air, Halfpipe, Rails und Rollers. Verschiedene Tricks hintereinander ergeben eine Combo mit Multiplikator (+0,5 je neuem Trick, bis ×4; Wiederholungen zählen weniger, nach 8 Tricks wird die Combo automatisch gesichert). Gesicherte Combos füllen die Hype-Leiste; ist sie voll, ist man 8 Sekunden ON FIRE (alle Punkte ×2). Mit den Punkten kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
+Schnelles Low-Poly-Snowboardspiel für den Browser (Three.js, Vite, TypeScript). Ein Lauf dauert etwa eine Minute. Jeden Tag (UTC) gibt es eine neue Strecke für alle, mit Kickern, Big Air, Halfpipe, Rails und Rollers; jede Abfahrt spielt in einer von 5 Welten. Verschiedene Tricks hintereinander ergeben eine Combo mit Multiplikator (+0,3 je neuem Trick, bis ×3; Wiederholungen zählen weniger, nach 8 Tricks wird die Combo automatisch gesichert). Gesicherte Combos füllen die Hype-Leiste; ist sie voll, ist man 8 Sekunden ON FIRE (alle Punkte ×1,5). Mit den Flocken kauft man bessere Boards oder öffnet Kisten mit Board-Designs, Outfits und Schnee-Spuren.
 
 ## Steuerung
 
@@ -20,8 +20,9 @@ Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt
 
 `src/ads.ts` nutzt das CrazyGames SDK v3, wenn es geladen ist:
 
-- Video zwischen zwei Läufen (Midgame) nur bei „Ride again“
-- Belohnungs-Videos: „Double it“ auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 4 Minuten)
+- Video zwischen zwei Läufen (Midgame) nur, wenn der Spieler selbst „Ride again“ drückt (nie beim automatischen Weiterfahren), frühestens ab Lauf 6 und höchstens jeden zweiten Lauf
+- Solange eine Werbung angefragt ist oder läuft, ist das Spiel gesperrt und stumm; kommt keine Antwort, geht es nach 15 Sekunden von selbst weiter
+- Belohnungs-Videos: „Double it“ auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 10 Minuten)
 - Banner nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt
 - `gameplayStart`/`gameplayStop` bei Fahrt, Pause und Ziel; Ton aus während der Werbung
 
@@ -31,12 +32,16 @@ Ohne SDK (normale Web-Version) gibt es keine Werbung. Mit `?ads=demo` in der Adr
 
 ## Bestenliste
 
-Im Startmenü steht eine Top 10 mit den Reitern All time, Week und Today (UTC, Woche ab Montag). Jeder fertige Lauf wird eingetragen.
+Im Startmenü steht eine Top 10 mit den Reitern Today, Week und All time (UTC, Woche ab Montag); sie öffnet auf Today. Jeder fertige Lauf wird eingetragen.
 
 - Mit Server: `VITE_LB_URL=https://… npm run build:crazygames` baut die Adresse des Servers ein. Der Server liegt in `server/` (Cloudflare Worker + D1, Anleitung in `server/README.md`).
 - Ohne Server: Die Tafel zeigt die eigenen besten Läufe auf diesem Gerät.
 - Namen: Angemeldete CrazyGames-Spieler erscheinen mit ihrem CrazyGames-Namen (der Server prüft den Anmelde-Nachweis), Gäste als „Rider“ + 4 Ziffern. Freie Namen gibt es nicht.
 - Die eingebaute CrazyGames-Bestenliste lässt sich im Spiel nicht auslesen und gibt es nur auf Einladung und nur wöchentlich; deshalb der eigene Server.
+
+## Speichern
+
+Der Spielstand liegt als ein JSON-Eintrag unter `shred-park-v1` (`src/save.ts`). Auf CrazyGames speichert das Spiel über das Data-Modul des SDK: Gäste auf dem Gerät, angemeldete Spieler in ihrem CrazyGames-Konto (auf jedem Gerät derselbe Stand). Meldet sich ein Gast mitten im Spiel an, übernimmt das Spiel den Stand des Kontos; ist das Konto leer, wandert der Gast-Fortschritt hinein. Im Developer Portal muss **Progress Save** dafür auf „Data Module“ stehen. Ohne SDK bleibt es beim Speicher des Browsers. Neue Felder im Spielstand brauchen einen sicheren Vorgabewert in `DEFAULT_SAVE`; der Schlüssel `shred-park-v1` darf nie umbenannt werden.
 
 ## Entwickeln
 
