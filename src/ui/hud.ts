@@ -274,6 +274,33 @@ export class Hud {
     this.toastTimer = 2.6;
   }
 
+  private lastRunEl: HTMLElement | null = null;
+  private lastRunI = -1;
+  private lastRunK = -1;
+
+  /** nur der eigene letzte Lauf bekommt eine Markierung auf der Fortschrittsleiste (kleiner Fahrer) */
+  setGhostDots(dots: { color: string; me: boolean }[]) {
+    this.lastRunEl?.remove();
+    this.lastRunEl = null;
+    this.lastRunI = dots.findIndex((d) => d.me);
+    this.lastRunK = -1;
+    if (this.lastRunI < 0) return;
+    const b = document.createElement('b');
+    b.className = 'lastrun';
+    b.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14.5" cy="4.6" r="2.6"/><path d="M13.6 8.2 9.8 12.6l3 2.2-1.6 3.6M13.6 8.2l3.4 3.2 3-1.4M13.6 8.2 9.6 7.4 7 9.4"/><path class="board" d="M3.5 20.2 20.5 17"/></svg><span>Your last run</span>';
+    this.progDot.parentElement!.insertBefore(b, this.progDot);
+    this.lastRunEl = b;
+  }
+
+  moveGhostDots(ks: number[]) {
+    if (!this.lastRunEl) return;
+    const k = Math.max(0, Math.min(1, ks[this.lastRunI] ?? 0));
+    if (Math.abs(k - this.lastRunK) < 0.002) return;
+    this.lastRunK = k;
+    this.lastRunEl.style.left = `${k * 100}%`;
+  }
+
   setProgress(f: number) {
     const k = Math.max(0, Math.min(1, f));
     if (Math.abs(k - this.lastProg) < 0.002) return;

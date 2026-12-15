@@ -111,9 +111,14 @@ export class Leaderboard {
     this.cache.clear();
   }
 
+  private ghostMemo: { course: string; at: number; list: { name: string; score: number; data: string }[] } | null = null;
+
   /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene) */
   async ghosts(course: string): Promise<{ name: string; score: number; data: string }[]> {
     if (!this.online) return [];
+    // nicht vor jedem Lauf alles neu laden: höchstens alle 3 Minuten je Strecke
+    const m = this.ghostMemo;
+    if (m && m.course === course && Date.now() - m.at < 180000) return m.list;
     try {
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 8000);
@@ -121,10 +126,12 @@ export class Leaderboard {
       clearTimeout(to);
       if (!res.ok) return [];
       const d = await res.json();
-      return (d.ghosts as { name: string; score: number; pub: string; data: string }[])
+      const list = (d.ghosts as { name: string; score: number; pub: string; data: string }[])
         .filter((g) => !this.st.pub || g.pub !== this.st.pub)
-        .slice(0, 3)
+        .slice(0, 10)
         .map((g) => ({ name: String(g.name).slice(0, 24), score: Number(g.score) || 0, data: String(g.data) }));
+      this.ghostMemo = { course, at: Date.now(), list };
+      return list;
     } catch {
       return [];
     }

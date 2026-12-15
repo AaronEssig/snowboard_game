@@ -402,7 +402,8 @@ export class Game {
 
   /** Eine Tagesstrecke für alle Spieler; die Welt (Farben) wechselt nur optisch */
   private dailySeed(_world: number) {
-    this.courseKey = `${dayKey(Date.now())}:0`;
+    // Vorschau-Build mit Testspielern: immer die Strecke, auf der sie aufgenommen wurden
+    this.courseKey = DEMO_GHOSTS ? DEMO_COURSE : `${dayKey(Date.now())}:0`;
     let h = 0x811c9dc5;
     for (let i = 0; i < this.courseKey.length; i++) h = Math.imul(h ^ this.courseKey.charCodeAt(i), 0x01000193) >>> 0;
     return h & 0x7fffffff;
@@ -415,9 +416,11 @@ export class Game {
     const own = ownGhosts()[key];
     if (own) tracks.push({ name: 'You', score: own.s, me: true, data: own.d });
     this.ghosts.set(tracks);
-    const others = await this.lb.ghosts(key);
+    this.hud.setGhostDots(this.ghosts.dots);
+    const others = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
     if (key !== this.courseKey || !others.length) return;
     this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false }))]);
+    this.hud.setGhostDots(this.ghosts.dots);
   }
 
   async boot() {
@@ -768,6 +771,7 @@ export class Game {
     this.hud.worldCall(PALETTES[this.palette].name);
     this.ghostT = 0;
     this.ghostRec.reset();
+    this.hud.setGhostDots(this.ghosts.dots);
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
     this.combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
@@ -1287,7 +1291,11 @@ export class Game {
         this.ghostRec.sample(this.ghostT, this.rider.rig.root, ph.bailT > 0.3 ? 'bail' : ph.mode === 'air' ? 'air' : ph.mode === 'grind' ? 'grind' : 'ride');
       }
       if (this.finished) this.ghosts.hide();
-      else this.ghosts.update(this.ghostT, dt, this.camRig.cam.position);
+      else {
+        this.ghosts.update(this.ghostT, dt, this.camRig.cam.position);
+        const fin = this.course.finish;
+        this.hud.moveGhostDots(this.ghosts.positions().map((z) => z / fin));
+      }
       this.rideFrame(dt, dtReal);
     } else {
       this.ghosts.hide();
@@ -1780,6 +1788,21 @@ export { CRATES, RARITIES };
 // ---------------------------------------------------------------- eigene Ghosts (lokal, nur heutige Strecken)
 
 const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+
+/** nur im Vorschau-Build: 10 aufgezeichnete Testspieler statt echter Ghosts vom Server */
+const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
+const DEMO_COURSE = '2026-12-15:0';
+let demoCache: { name: string; score: number; data: string }[] | null = null;
+async function demoGhosts() {
+  if (demoCache) return demoCache;
+  try {
+    const res = await fetch('./demo-ghosts.json');
+    demoCache = res.ok ? await res.json() : [];
+  } catch {
+    demoCache = [];
+  }
+  return demoCache!;
+}
 
 function ownGhosts(): Record<string, { s: number; d: string }> {
   try {

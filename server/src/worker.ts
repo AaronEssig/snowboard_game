@@ -2,7 +2,7 @@
 //   GET  /top?period=all|week|day&me=<pub>  -> { top: [{ name, score, pub }], me: { rank, score } | null }
 //   POST /submit { pid, token?, score, secs } -> { ok, pub, name }
 //   POST /submit kann { course, ghost } mitschicken: Fahrlinie für die Tagesstrecke (nur der beste Lauf je Spieler)
-//   GET  /ghosts?course=<tag>:<welt>           -> { ghosts: [{ name, score, pub, data }] } (die besten 4)
+//   GET  /ghosts?course=<tag>:<welt>           -> { ghosts: [{ name, score, pub, data }] } (die besten 11)
 //   POST /event { ev }                         -> zählt Schritte im Spiel (einmal je Gerät, z. B. erster Lauf)
 //   GET  /stats (Header x-stats-key)           -> Zahlen für die Statistik-Seite (nur mit Schlüssel)
 // Namen: CrazyGames-Name aus dem geprüften Anmelde-Nachweis (RS256, JWKS von CrazyGames),
@@ -234,7 +234,7 @@ async function submit(req: Request, env: Env) {
 async function ghosts(env: Env, url: URL) {
   const course = url.searchParams.get('course') || '';
   if (!COURSE_RE.test(course)) return json({ error: 'course' }, 422);
-  const res = await env.DB.prepare('SELECT name, score, pub, data FROM ghosts WHERE course = ?1 ORDER BY score DESC, ts ASC LIMIT 4')
+  const res = await env.DB.prepare('SELECT name, score, pub, data FROM ghosts WHERE course = ?1 ORDER BY score DESC, ts ASC LIMIT 11')
     .bind(course)
     .all<{ name: string; score: number; pub: string; data: string }>();
   return json({ course, ghosts: res.results }, 200, { 'cache-control': 'public, max-age=30' });

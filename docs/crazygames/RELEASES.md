@@ -15,4 +15,5 @@ Alte Live-Daten sind nicht genau bekannt ("?"). Am 14.12. vormittags war laut Nu
 | 5.4.1 | 14.12. 14:58 | ? (14.12.) | Erster Lauf wieder volle Länge |
 | 5.5 | 14.12. 21:19 | 14.12. ~22:25 | Einfacher Endbildschirm, keine Popups, teurere Kisten, Versionsnummer im Menü |
 | 5.6.1 | (gebaut 15.12., nicht hochgeladen?) | ? | Fahrmusik + Music-Schalter, Combo-FX, Rang nach dem Lauf, Sound/Musik getrennt, leisere Fahrgeräusche, Handy-HUD, neue Cover/Videos |
-| 6.0 | (gebaut 15.12.) | ? | Ghosts + Tagesstrecken, 5 Welten (wechseln jede Abfahrt), Schneefall, Weltname beim Start, Serie bis ×1,5 mit Auto-Ride-again + alles aus 5.6.1 |
+| 6.0 | 15.12. 08:42 | 15.12. vormittags (hochgeladen) | 5 Welten (wechseln jede Abfahrt), Schneefall, Weltname beim Start + alles aus 5.6.1 |
+| 6.1 | 15.12. (gebaut) | ? | Ghosts (eigener letzter Lauf + Top 10 des Tages), eigener letzter Lauf als kleiner Fahrer auf der Fortschrittsleiste, eine Tagesstrecke für alle, Serie bis ×1,5 mit Auto-Ride-again |

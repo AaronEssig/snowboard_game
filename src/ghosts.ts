@@ -75,7 +75,8 @@ function decode(b64: string): Decoded | null {
   }
 }
 
-const COLORS = ['#ffd21f', '#21d4fd', '#ff2e88', '#7cff6b'];
+/** [0] = eigener letzter Lauf, danach je ein Spieler */
+export const COLORS = ['#ffd21f', '#21d4fd', '#ff2e88', '#7cff6b', '#b388ff', '#ff9f1c', '#2ee6c8', '#ff6b6b', '#9ad0ff', '#f7a8ff', '#c6ff3d'];
 
 function nameTag(text: string, color: string) {
   const c = document.createElement('canvas');
@@ -106,11 +107,14 @@ class Ghost {
   private mats: THREE.Material[] = [];
   private qa = new THREE.Quaternion();
   private qb = new THREE.Quaternion();
+  /** aktuelle Position entlang der Strecke (z), Infinity = im Ziel */
+  z = 0;
 
   constructor(
     readonly track: Decoded,
     label: string,
-    color: string,
+    readonly color: string,
+    readonly me: boolean,
     scene: THREE.Scene,
   ) {
     // halbtransparent, ohne dunklen Umriss
@@ -147,6 +151,7 @@ class Ghost {
     const f = t * GHOST_HZ;
     const i = Math.floor(f);
     if (i >= n - 1) {
+      this.z = Infinity;
       this.rig.root.visible = this.tag.visible = false;
       return false;
     }
@@ -159,12 +164,18 @@ class Ghost {
     );
     this.qa.set(dv.getInt16(a + 12, true), dv.getInt16(a + 14, true), dv.getInt16(a + 16, true), dv.getInt16(a + 18, true)).normalize();
     this.qb.set(dv.getInt16(b + 12, true), dv.getInt16(b + 14, true), dv.getInt16(b + 16, true), dv.getInt16(b + 18, true)).normalize();
+    this.z = p.z;
+    // weit weg: nur die Position mitführen (für die Leiste), Figur nicht zeichnen
+    const d = cam ? cam.distanceTo(p) : 99;
+    if (d > 90) {
+      this.rig.root.visible = this.tag.visible = false;
+      return true;
+    }
     this.rig.root.quaternion.copy(this.qa).slerp(this.qb, k);
     this.tag.position.set(p.x, p.y + 1.6, p.z);
     const mode = MODES[dv.getUint16(a + 20, true)] ?? 'ride';
     this.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed: 20 });
     // direkt vor der Kamera fast unsichtbar, damit nichts die Sicht verdeckt
-    const d = cam ? cam.distanceTo(p) : 99;
     const op = 0.5 * Math.min(1, Math.max(0.15, (d - 2) / 6));
     for (const m of this.mats) m.opacity = op;
     (this.tag.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 3) / 5));
@@ -192,8 +203,19 @@ export class GhostView {
       const d = decode(tr.data);
       if (!d) continue;
       const label = tr.me ? 'You (last run)' : tr.name;
-      this.list.push(new Ghost(d, label, tr.me ? COLORS[0] : COLORS[ci++ % COLORS.length], this.scene));
+      const color = tr.me ? COLORS[0] : COLORS[1 + ((ci++ - 1) % (COLORS.length - 1))];
+      this.list.push(new Ghost(d, label, color, tr.me, this.scene));
     }
+  }
+
+  /** Punkte für die Fortschrittsleiste */
+  get dots() {
+    return this.list.map((g) => ({ color: g.color, me: g.me }));
+  }
+
+  /** Stand je Ghost entlang der Strecke (z), Infinity = im Ziel */
+  positions() {
+    return this.list.map((g) => g.z);
   }
 
   get count() {
