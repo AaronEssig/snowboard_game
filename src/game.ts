@@ -1445,7 +1445,7 @@ export class Game {
     if (res?.bail) {
       this.doBail(res.bailReason);
       // zweimal im Lauf nicht fertig gedreht: einmal sagen, woran es liegt
-      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2) this.hud.showHint(this.isTouch ? 'Tip: swipe right after take-off, not just before landing' : 'Tip: start spins and flips right after take-off', 4);
+      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2) this.hud.showHint(this.isTouch ? 'Tip: swipe as soon as you take off, not just before landing' : 'Tip: start spins and flips as soon as you take off', 4);
       return;
     }
     if (this.t - this.popBuf < 0.3 && this.state === 'ride' && !this.finished) this.popReq = true;
@@ -2051,7 +2051,11 @@ export class Game {
       // Kurz nach dem Zieleinlauf noch nicht: die Leertaste ist auch die Sprungtaste.
       const btn = e.target instanceof HTMLButtonElement ? e.target : null;
       const free = !btn || (k === ' ' && btn.id === 'runAgainBtn');
-      if (free && performance.now() - this.endAt > END_KEY_WAIT * 1000) this.rideAgain();
+      if (performance.now() - this.endAt <= END_KEY_WAIT * 1000) return;
+      if (free) this.rideAgain();
+      // Leertaste auf "Menu" oder "Double it": die Eingabe schluckt sie für das Spiel (Input, preventDefault),
+      // der Browser drückt den Knopf dann nicht mehr selbst
+      else if (k === ' ' && !e.repeat) btn!.click();
       return;
     }
     if (PLAY_KEYS.test(k) || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return;
