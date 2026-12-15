@@ -22,7 +22,7 @@ try {
   game = new Game();
 } catch (e) {
   // ohne WebGL (Grafik gesperrt, sehr alter Browser) gibt es kein Bild
-  fail('No 3D', 'This browser cannot show 3D graphics (WebGL is off). Try another browser or device.');
+  fail('No 3D', 'Sorry, this browser cannot show 3D games. Try another browser or device.');
   throw e;
 }
 let last = performance.now();

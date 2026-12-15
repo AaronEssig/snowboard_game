@@ -681,11 +681,19 @@ export class Game {
     const endOn = this.endShown && this.state === 'ride' && !this.fading;
     let eSize: BannerSize | null = null;
     if (endOn && this.ads.canBanner('endAd')) {
-      if (w >= 800 && h >= 720) eSize = { w: 728, h: 90 };
-      else if (w >= 340 && h >= 660) eSize = { w: 320, h: 50 };
+      if (w >= 800 && h >= 720 && this.endFits(90)) eSize = { w: 728, h: 90 };
+      else if (w >= 340 && h >= 660 && this.endFits(50)) eSize = { w: 320, h: 50 };
     }
     document.body.classList.toggle('ad-end', !!eSize);
     this.ads.banner('endAd', eSize);
+  }
+
+  /** Passt ein Banner dieser Höhe ganz unter die Ergebnis-Karte? Angeschnittene Banner lehnt das SDK ab ("notVisible"). */
+  private endFits(bh: number) {
+    const box = $('runEnd');
+    const cs = getComputedStyle(box);
+    const card = box.querySelector('.e-card') as HTMLElement;
+    return card.offsetHeight + parseFloat(cs.rowGap) + bh + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) <= window.innerHeight;
   }
 
   private freeCrateLeft() {
@@ -1873,6 +1881,8 @@ export class Game {
     }
     if (todayGift) this.log({ ev: 'todayGoal' });
     this.showMissions();
+    // alle drei Zeilen belegt (Belohnung, nächstes Ziel, Mission): auf kleinen Bildschirmen rückt die Karte enger zusammen
+    $('runEnd').classList.toggle('full', ['runUps', 'runToday', 'runMissions'].every((id) => $(id).childElementCount > 0));
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
     near.innerHTML = '';
@@ -1895,7 +1905,10 @@ export class Game {
       // die Tafel im Menü lädt neu, sobald das Menü wieder erscheint (menu.onShow): hier nur der Rang für die Karte
       const v = await this.lb.view('day');
       if (!this.endShown) return;
-      if (!v.online) return $('runRank').classList.add('hidden');
+      if (!v.online) {
+        $('runRank').classList.add('hidden');
+        return this.syncBanners();
+      }
       this.showRank(v);
     });
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
@@ -1944,6 +1957,8 @@ export class Game {
    */
   private endKey(e: KeyboardEvent) {
     const k = e.key;
+    // Pause-Karte oder Werbung liegt darüber: Tasten gehören nicht dem Ergebnis
+    if (this.adOpen()) return;
     if (k === 'r' || k === 'R') {
       if (this.state === 'ride' && !this.fading) this.rideAgain();
       return;
@@ -2007,7 +2022,10 @@ export class Game {
     const idx = v.rows.findIndex((x) => x.me);
     const rank = idx >= 0 ? idx + 1 : v.me?.rank ?? 0;
     const mine = idx >= 0 ? v.rows[idx].score : v.me?.score ?? 0;
-    if (!rank) return el.classList.add('hidden');
+    if (!rank) {
+      el.classList.add('hidden');
+      return this.syncBanners();
+    }
     let sub: string;
     if (rank === 1) sub = v.rows.length > 1 ? `<b>${fmt(mine - v.rows[1].score)}</b> ahead of #2` : 'Top of the hill!';
     else if (rank <= 10) sub = `<b>${fmt(v.rows[rank - 2].score - mine + 1)}</b> to pass #${rank - 1}`;
@@ -2016,6 +2034,8 @@ export class Game {
     el.innerHTML = `<span class="rk-pos"><small>#</small>${rank}</span><span class="rk-txt"><em>${rank === 1 ? 'You lead today!' : 'Today'}</em><span>${sub}</span></span>`;
     el.classList.toggle('first', rank === 1);
     el.classList.remove('hidden');
+    // die Karte ist jetzt so hoch, wie sie bleibt: passt das Banner darunter noch ganz ins Bild?
+    this.syncBanners();
   }
 
   private nearLine(html: string) {
