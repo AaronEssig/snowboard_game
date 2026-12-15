@@ -416,11 +416,16 @@ export class Game {
   /**
    * Video angefragt oder läuft: bis es vorbei ist (adFinished oder adError), lässt sich nichts anklicken
    * oder per Taste auslösen. Sonst könnte unter der Werbung schon der nächste Lauf starten.
+   * Startet ein Video erst, nachdem die Anfrage schon als gescheitert galt (Ads.adGuard), kann schon wieder
+   * gefahren werden: dann hält die Fahrt an, und nach dem Video wartet das Pausenmenü.
    */
   private adLock(on: boolean) {
     document.body.classList.toggle('ad-wait', on);
-    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily']) $(id).inert = on;
-    if (!on && this.endShown && !this.fading) ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
+    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily', 'pause']) $(id).inert = on;
+    this.syncBanners();
+    if (on) return this.setPaused(true);
+    if (this.paused) ($('resumeBtn') as HTMLButtonElement).focus({ preventScroll: true });
+    else if (this.endShown && !this.fading) ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
   /** kurze Meldung unten in der Mitte */
@@ -669,6 +674,14 @@ export class Game {
   /** Banner nur im Menü und auf dem Ergebnis-Bildschirm, nie während der Fahrt. */
   syncBanners() {
     const w = window.innerWidth, h = window.innerHeight;
+    // Solange ein Video angefragt ist oder läuft, gibt es kein Banner: das SDK lehnt die Anfrage ab (danach bliebe
+    // der Platz eine Minute leer) und räumt beim Start des Videos alle Banner selbst weg. Der Platz bleibt reserviert,
+    // damit nichts verrutscht; nach dem Video fragt adLock neu an.
+    if (this.ads.adBusy) {
+      this.ads.clearBanner('menuAd');
+      this.ads.clearBanner('endAd');
+      return;
+    }
     const menuOn = this.ready && this.state === 'menu' && !this.menu.busy && !this.fading;
     let mSize: BannerSize | null = null;
     if (menuOn && this.ads.canBanner('menuAd')) {
@@ -709,7 +722,15 @@ export class Game {
     }
     this.audio.click();
     this.ads.clearBanner('menuAd');
-    const ok = await this.ads.rewarded();
+    const ok = await this.ads.rewarded(() => {
+      // Video lief erst nach der Wartezeit durch: die Kiste wartet im Kisten-Fach (das Menü kann schon zu sein)
+      this.save.freeCrateAt = Date.now();
+      this.save.gifts.push(CRATES[0].id);
+      this.persist();
+      this.menu.refresh();
+      this.updateFreeCrate();
+      this.notice('Video reward: a free crate waits in the menu');
+    });
     this.syncBanners();
     if (!ok) return;
     this.save.freeCrateAt = Date.now();
@@ -744,22 +765,30 @@ export class Game {
     this.stopAuto();
     this.audio.click();
     this.ads.clearBanner('endAd');
-    const ok = await this.ads.rewarded();
+    const total = this.run.pts + this.run.goalPts;
+    const run = this.save.runs;
+    const pay = () => {
+      this.save.points += total;
+      this.persist();
+      this.audio.buy();
+      // Video lief erst nach der Wartezeit durch und die Karte dieses Laufs ist schon weg: kurz melden
+      if (!this.endShown || this.save.runs !== run || this.doubled) return this.notice(`Video reward: +${fmt(total)} flakes`);
+      this.doubled = true;
+      btn.disabled = true;
+      btn.classList.remove('hidden');
+      btn.classList.add('used');
+      btn.querySelector('span')!.textContent = 'Doubled!';
+      btn.querySelector('use')?.setAttribute('href', '#i-check');
+      this.countUp($('runTotal'), total, total * 2, 0.9);
+    };
+    const ok = await this.ads.rewarded(pay);
     this.syncBanners();
     if (!ok) {
       btn.disabled = false;
       btn.classList.toggle('hidden', !this.ads.canReward);
       return;
     }
-    const total = this.run.pts + this.run.goalPts;
-    this.doubled = true;
-    this.save.points += total;
-    this.persist();
-    this.audio.buy();
-    btn.classList.add('used');
-    btn.querySelector('span')!.textContent = 'Doubled!';
-    btn.querySelector('use')?.setAttribute('href', '#i-check');
-    this.countUp($('runTotal'), total, total * 2, 0.9);
+    pay();
   }
 
   /**
@@ -989,7 +1018,11 @@ export class Game {
     if (!d.ready) return this.daily.hide();
     if (double) {
       this.ads.clearBanner('menuAd');
-      const ok = await this.ads.rewarded();
+      const ok = await this.ads.rewarded(() => {
+        // Video lief erst nach der Wartezeit durch: doppelt abholen, oder die zweite Hälfte nachreichen
+        if (dailyState(this.save).ready) return void this.claimDaily(false).then(() => this.lateDaily());
+        this.lateDaily();
+      });
       if (!ok) {
         this.daily.adFailed(this.ads.canReward);
         this.syncBanners();
@@ -1008,6 +1041,15 @@ export class Game {
     this.menu.refresh();
     this.syncBanners();
     setTimeout(() => this.menuIdle(), 250);
+  }
+
+  /** zweite Hälfte des Tagesbonus für ein Video, das erst nach der Wartezeit durchlief */
+  private lateDaily() {
+    const r = DAILY[dailyIndex(this.save.dailyStreak)];
+    this.grant(r, 1);
+    this.persist();
+    this.menu.refresh();
+    this.notice(`Video reward: ${r.kind === 'points' ? '+' : ''}${rewardText(r)}`);
   }
 
   // ---------------------------------------------------------------- Ablauf
@@ -1092,7 +1134,10 @@ export class Game {
 
   setPaused(on: boolean) {
     // am Start-Tor (Erststart) gibt es nichts zu pausieren: sonst bliebe "Drop in!" über Menü oder Neustart stehen
-    if (on === this.paused || (on && (this.state !== 'ride' || this.finished || this.introHold))) return;
+    // (auch nicht hinter der Blende: dort ist die Fahrt schon vorbei, die Pause-Karte bliebe über dem Menü stehen)
+    if (on === this.paused || (on && (this.state !== 'ride' || this.finished || this.introHold || this.fading))) return;
+    // unter einer Werbung geht es nicht weiter (Tasten erreichen das Spiel auch dann)
+    if (!on && this.ads.adBusy) return;
     if (on) Hud.fillGoals($('pauseGoals'), this.goals.list);
     this.paused = on;
     $('pause').classList.toggle('hidden', !on);
@@ -1136,7 +1181,7 @@ export class Game {
       $('fade').classList.remove('on');
       this.fading = false;
       // "Ride again": gleich los, sonst ins Menü
-      if (again) this.startRide();
+      if (again && !this.ads.adBusy) this.startRide();
       else {
         this.menu.show(true);
         this.syncBanners();

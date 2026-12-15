@@ -82,6 +82,8 @@ export class Ads {
   private toldAt = [-Infinity, -Infinity];
   private playTimer = 0;
   private busy = false;
+  /** eine Anfrage, die adGuard aufgegeben hat, ist beim SDK noch offen: bis sie sich meldet, nimmt es keine neue an */
+  private hung = false;
   private lastDemoMid = -Infinity;
   private banners = new Map<string, string>();
   private allow = { rewarded: false, midgame: false, banner: false };
@@ -159,7 +161,7 @@ export class Ads {
 
   /** Belohnungs-Video kann gerade angeboten werden (sonst Knopf ausblenden) */
   get canReward() {
-    return this.mode !== 'off' && this.allow.rewarded && performance.now() >= this.rewardedPauseUntil;
+    return this.mode !== 'off' && this.allow.rewarded && !this.hung && performance.now() >= this.rewardedPauseUntil;
   }
 
   /** Banner in diesem Container möglich */
@@ -267,7 +269,7 @@ export class Ads {
 
   /** Video zwischen zwei Läufen. Löst immer auf, auch ohne Werbung; true nur, wenn wirklich ein Video lief. */
   midgame(): Promise<boolean> {
-    if (this.busy) return Promise.resolve(false);
+    if (this.busy || this.hung) return Promise.resolve(false);
     if (this.mode === 'demo') {
       if (performance.now() - this.lastDemoMid < DEMO_MIDGAME_GAP) return Promise.resolve(false);
       this.lastDemoMid = performance.now();
@@ -282,15 +284,19 @@ export class Ads {
         if (started) this.onAdAudio(false);
         if (e?.code === 'adsDisabled') this.allow.midgame = false;
         this.setBusy(false);
+        this.unhang();
         resolve(started);
       };
-      const guard = this.adGuard(() => started, done);
+      const guard = this.adGuard(() => started, () => {
+        done();
+        this.hang();
+      });
       try {
         this.sdk!.ad.requestAd('midgame', {
           adStarted: () => {
             started = true;
-            this.setBusy(true);
             this.onAdAudio(true);
+            this.setBusy(true);
           },
           adFinished: () => done(),
           adError: (e) => done(e),
@@ -301,27 +307,39 @@ export class Ads {
     });
   }
 
-  /** Belohnungs-Video. true nur, wenn es bis zum Ende lief. */
-  rewarded(): Promise<boolean> {
+  /**
+   * Belohnungs-Video. true nur, wenn es bis zum Ende lief.
+   * late: Das Video kam erst, nachdem die Anfrage schon als gescheitert galt (adGuard), und lief dann doch bis
+   * zum Ende. Der Aufrufer hat längst "false" gehört; die Belohnung steht dem Spieler trotzdem zu.
+   */
+  rewarded(late?: () => void): Promise<boolean> {
     if (this.busy) return Promise.resolve(false);
     if (this.mode === 'demo') return this.demoVideo('Reward video', 4);
     if (this.mode !== 'sdk' || !this.sdk || !this.canReward) return Promise.resolve(false);
     return new Promise((resolve) => {
       this.setBusy(true);
       let started = false;
+      let gaveUp = false;
       const end = (ok: boolean) => {
         clearTimeout(guard);
         if (started) this.onAdAudio(false);
         this.setBusy(false);
+        this.unhang();
+        if (ok && gaveUp) late?.();
         resolve(ok);
       };
-      const guard = this.adGuard(() => started, () => end(false));
+      const guard = this.adGuard(() => started, () => {
+        end(false);
+        gaveUp = true;
+        this.onNotice('No video available right now. Try again later.');
+        this.hang();
+      });
       try {
         this.sdk!.ad.requestAd('rewarded', {
           adStarted: () => {
             started = true;
-            this.setBusy(true);
             this.onAdAudio(true);
+            this.setBusy(true);
           },
           adFinished: () => end(true),
           adError: (e) => {
@@ -333,7 +351,7 @@ export class Ads {
             } else {
               // kein Video verfügbar: Knopf eine Weile ausblenden, dann wieder anbieten
               this.rewardedPauseUntil = performance.now() + RETRY_MS;
-              this.onNotice('No video available right now. Try again later.');
+              if (!gaveUp) this.onNotice('No video available right now. Try again later.');
             }
             end(false);
             this.onChange();
@@ -348,12 +366,28 @@ export class Ads {
   /**
    * Sicherung für die Anfrage: meldet das SDK weder Start noch Ende, bliebe das Spiel gesperrt (alle Knöpfe
    * warten auf adFinished oder adError). Nach einer Weile ohne Antwort gilt die Anfrage als gescheitert.
-   * Ein Video, das schon läuft, wird nie abgebrochen; startet es doch noch, sperrt es wieder bis zu seinem Ende.
+   * Ein Video, das schon läuft, wird nie abgebrochen; startet es doch noch, sperrt es wieder bis zu seinem Ende
+   * (und ein Belohnungs-Video zahlt dann über "late" aus).
    */
   private adGuard(started: () => boolean, fail: () => void) {
     return window.setTimeout(() => {
       if (!started()) fail();
     }, AD_REQUEST_MAX);
+  }
+
+  /**
+   * Die aufgegebene Anfrage ist beim SDK noch offen; jede weitere bekäme sofort einen Fehler ("already in progress").
+   * Bis sie sich doch noch meldet, gibt es darum keine Belohnungs-Knöpfe und keine Video-Pause.
+   */
+  private hang() {
+    this.hung = true;
+    this.onChange();
+  }
+
+  private unhang() {
+    if (!this.hung) return;
+    this.hung = false;
+    this.onChange();
   }
 
   /** Banner in einen Container setzen (Container muss sichtbar sein und genau die Größe haben). */
