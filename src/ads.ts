@@ -84,6 +84,8 @@ export class Ads {
   onPlatformMute: (muted: boolean) => void = () => {};
   /** kurze Meldung für den Spieler (z. B. "Gerade keine Werbung verfügbar") */
   onNotice: (text: string) => void = () => {};
+  /** Video angefragt oder läuft: das Spiel sperrt so lange alle Knöpfe (Regel von CrazyGames) */
+  onBusy: (busy: boolean) => void = () => {};
 
   async init() {
     const w = window as unknown as { CrazyGames?: { SDK?: CgSdk } };
@@ -131,6 +133,17 @@ export class Ads {
       console.warn('CrazyGames SDK nicht verfügbar', e);
       this.mode = 'off';
     }
+  }
+
+  /** Video ist angefragt oder läuft (bis adFinished oder adError) */
+  get adBusy() {
+    return this.busy;
+  }
+
+  private setBusy(on: boolean) {
+    if (on === this.busy) return;
+    this.busy = on;
+    this.onBusy(on);
   }
 
   /** Belohnungs-Video kann gerade angeboten werden (sonst Knopf ausblenden) */
@@ -205,23 +218,23 @@ export class Ads {
     }
   }
 
-  /** Video zwischen zwei Läufen. Löst immer auf, auch ohne Werbung. */
-  midgame(): Promise<void> {
-    if (this.busy) return Promise.resolve();
+  /** Video zwischen zwei Läufen. Löst immer auf, auch ohne Werbung; true nur, wenn wirklich ein Video lief. */
+  midgame(): Promise<boolean> {
+    if (this.busy) return Promise.resolve(false);
     if (this.mode === 'demo') {
-      if (performance.now() - this.lastDemoMid < DEMO_MIDGAME_GAP) return Promise.resolve();
+      if (performance.now() - this.lastDemoMid < DEMO_MIDGAME_GAP) return Promise.resolve(false);
       this.lastDemoMid = performance.now();
-      return this.demoVideo('Ad break', 3).then(() => undefined);
+      return this.demoVideo('Ad break', 3);
     }
-    if (this.mode !== 'sdk' || !this.sdk || !this.allow.midgame) return Promise.resolve();
+    if (this.mode !== 'sdk' || !this.sdk || !this.allow.midgame) return Promise.resolve(false);
     return new Promise((resolve) => {
-      this.busy = true;
+      this.setBusy(true);
       let started = false;
       const done = (e?: { code?: string }) => {
-        this.busy = false;
         if (started) this.onAdAudio(false);
         if (e?.code === 'adsDisabled') this.allow.midgame = false;
-        resolve();
+        this.setBusy(false);
+        resolve(started);
       };
       try {
         this.sdk!.ad.requestAd('midgame', {
@@ -244,11 +257,11 @@ export class Ads {
     if (this.mode === 'demo') return this.demoVideo('Reward video', 4);
     if (this.mode !== 'sdk' || !this.sdk || !this.canReward) return Promise.resolve(false);
     return new Promise((resolve) => {
-      this.busy = true;
+      this.setBusy(true);
       let started = false;
       const end = (ok: boolean) => {
-        this.busy = false;
         if (started) this.onAdAudio(false);
+        this.setBusy(false);
         resolve(ok);
       };
       try {
@@ -332,7 +345,7 @@ export class Ads {
 
   /** Probe-Modus: Vollbild-Overlay mit Countdown statt echter Werbung. */
   private demoVideo(title: string, secs: number): Promise<boolean> {
-    this.busy = true;
+    this.setBusy(true);
     this.onAdAudio(true);
     return new Promise((resolve) => {
       const ov = document.createElement('div');
@@ -347,8 +360,8 @@ export class Ads {
         if (left <= 0) {
           clearInterval(iv);
           ov.remove();
-          this.busy = false;
           this.onAdAudio(false);
+          this.setBusy(false);
           resolve(true);
         }
       }, 1000);

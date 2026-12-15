@@ -840,6 +840,8 @@ body.golden .h-score b::after { content: ' ×2'; font-size: 0.55em; color: #fff;
 #notice.on { animation: notice 3s ease forwards; }
 @keyframes notice { 8%, 85% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
 
+/* Video angefragt oder läuft: alle Knöpfe sind gesperrt (inert), der Zeiger zeigt "bitte warten" */
+body.ad-wait, body.ad-wait button { cursor: progress; }
 .demo-ad { position: fixed; inset: 0; z-index: 20; background: rgba(10, 8, 30, 0.88); display: grid; place-items: center; }
 .demo-ad-card { width: min(360px, 86vw); padding: 24px; border-radius: 16px; background: #fff; text-align: center; font: 700 15px/1.4 system-ui, sans-serif; color: #333; }
 .demo-ad-card b { display: block; font-size: 20px; margin-bottom: 6px; }

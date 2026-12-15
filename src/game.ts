@@ -216,6 +216,7 @@ export class Game {
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
     this.ads.onNotice = (t) => this.notice(t);
+    this.ads.onBusy = (on) => this.adLock(on);
     // Werbung kam dazu oder fiel weg (Adblocker erkannt, kein Video, keine Banner): Knöpfe und Banner anpassen
     this.ads.onChange = () => {
       this.syncBanners();
@@ -246,6 +247,7 @@ export class Game {
       if (!(e.target as HTMLElement).closest('#runAgainBtn')) this.stopAuto();
     });
     $('runTopBtn').addEventListener('click', () => {
+      if (this.ads.adBusy) return;
       this.audio.click();
       this.backToTop();
     });
@@ -284,7 +286,7 @@ export class Game {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown && e.key !== 'r' && e.key !== 'R' && e.key !== 'Enter' && e.key !== ' ') this.stopAuto();
       if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !(e.target instanceof HTMLButtonElement)) {
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
@@ -330,6 +332,16 @@ export class Game {
     $('musicBtn').setAttribute('aria-checked', String(!this.save.musicOff));
     $('menuSound').classList.toggle('off', allOff);
     $('menuSound').setAttribute('aria-label', allOff ? 'Sound on' : 'Sound off');
+  }
+
+  /**
+   * Video angefragt oder läuft: bis es vorbei ist (adFinished oder adError), lässt sich nichts anklicken
+   * oder per Taste auslösen. Sonst könnte unter der Werbung schon der nächste Lauf starten.
+   */
+  private adLock(on: boolean) {
+    document.body.classList.toggle('ad-wait', on);
+    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily']) $(id).inert = on;
+    if (!on && this.endShown && !this.fading) ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
   /** kurze Meldung unten in der Mitte */
@@ -519,6 +531,7 @@ export class Game {
 
   /** Gratis-Kiste per Belohnungs-Video (mit Wartezeit, damit es nicht zu oft kommt) */
   private async freeCrate() {
+    if (this.ads.adBusy) return;
     if (!this.ads.canReward || this.freeCrateLeft() > 0) {
       this.audio.deny();
       return;
@@ -554,9 +567,10 @@ export class Game {
 
   /** Ergebnis verdoppeln per Belohnungs-Video */
   private async doubleRun() {
-    if (this.doubled || !this.endShown) return;
+    if (this.doubled || !this.endShown || this.fading || this.ads.adBusy) return;
     const btn = $('doubleBtn') as HTMLButtonElement;
     btn.disabled = true;
+    this.stopAuto();
     this.audio.click();
     this.ads.clearBanner('endAd');
     const ok = await this.ads.rewarded();
@@ -571,25 +585,28 @@ export class Game {
     this.save.points += total;
     this.persist();
     this.audio.buy();
-    this.ads.happytime();
     btn.classList.add('used');
     btn.querySelector('span')!.textContent = 'Doubled!';
     btn.querySelector('use')?.setAttribute('href', '#i-check');
     this.countUp($('runTotal'), total, total * 2, 0.9);
   }
 
-  /** "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit) */
-  private async rideAgain() {
-    if (this.fading) return;
+  /**
+   * "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit).
+   * auto = der Countdown ist abgelaufen: dann nie mit Werbung, ein Video kommt nur nach Klick oder Taste.
+   */
+  private async rideAgain(auto = false) {
+    if (this.fading || !this.endShown || this.ads.adBusy) return;
+    this.stopAuto();
     this.audio.click();
-    ($('runAgainBtn') as HTMLButtonElement).disabled = true;
     this.ads.clearBanner('endAd');
-    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf
-    if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
-      this.adAtRun = this.sessionRuns;
-      await this.ads.midgame();
+    // wer gerade ein Belohnungs-Video gesehen hat, bekommt nicht gleich noch eine Pause
+    if (this.doubled) this.adAtRun = this.sessionRuns;
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf.
+    // Gezählt wird nur ein Video, das wirklich lief (kein Video frei oder SDK-Wartezeit: beim nächsten Mal wieder fragen)
+    if (!auto && this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
+      if (await this.ads.midgame()) this.adAtRun = this.sessionRuns;
     }
-    ($('runAgainBtn') as HTMLButtonElement).disabled = false;
     this.backToTop(true);
   }
 
@@ -778,7 +795,7 @@ export class Game {
   }
 
   startRide(hold = false) {
-    if (!this.ready || this.state === 'ride') return;
+    if (!this.ready || this.state === 'ride' || this.ads.adBusy) return;
     if (!hold) this.audio.unlock();
     this.introHold = hold;
     this.state = 'ride';
@@ -1418,7 +1435,7 @@ export class Game {
         $('runAgainBtn').style.setProperty('--auto', String(Math.min(1, 1 - this.autoT / AUTO_AGAIN)));
         if (this.autoT <= 0) {
           this.stopAuto();
-          this.rideAgain();
+          this.rideAgain(true);
         }
       }
     }
@@ -1669,7 +1686,7 @@ export class Game {
 
   /** läuft gerade eine Werbung oder ein anderes Fenster über dem Endbildschirm? */
   private adOpen() {
-    return this.paused || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
+    return this.paused || this.ads.adBusy || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
   }
 
   private goalLine(html: string) {
