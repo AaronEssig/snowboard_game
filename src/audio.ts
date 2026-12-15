@@ -5,13 +5,15 @@ import rideUrl from './assets/ride-music.mp3?url';
 
 const MUSIC_VOL = 0.32;
 /** Fahrmusik bewusst leise: unter Wind, Landungen und Trick-Sounds */
-const RIDE_VOL = 0.16;
+const RIDE_VOL = 0.26;
 
 type MusicMode = 'menu' | 'ride';
 interface Track {
   el: HTMLAudioElement;
   vol: number;
   timer: number;
+  /** schon einmal während eines Tippens angespielt */
+  primed: boolean;
 }
 
 export class Audio {
@@ -52,17 +54,40 @@ export class Audio {
     this.syncMusic();
   }
 
+  private track(mode: MusicMode): Track {
+    let tr = this.tracks[mode];
+    if (!tr) {
+      const el = new window.Audio(mode === 'menu' ? menuUrl : rideUrl);
+      el.loop = true;
+      el.preload = 'auto';
+      el.volume = 0;
+      tr = this.tracks[mode] = { el, vol: 0, timer: 0, primed: false };
+    }
+    return tr;
+  }
+
+  /** Safari/iOS: ein Musikstück darf später nur ohne Tippen starten, wenn es einmal während
+   *  eines Tippens gespielt hat. Darum beim ersten Tippen beide kurz stumm anspielen. */
+  private primeMusic() {
+    if (this.musicOff) return;
+    for (const mode of ['menu', 'ride'] as MusicMode[]) {
+      const t = this.track(mode);
+      if (t.primed) continue;
+      t.primed = true;
+      if (!t.el.paused) continue;
+      const wasMuted = t.el.muted;
+      t.el.muted = true;
+      t.el.play().then(() => {
+        if (this.musicMode !== mode || this.musicOff || this.hidden) t.el.pause();
+        t.el.muted = wasMuted || this.silent;
+      }).catch(() => { t.primed = false; t.el.muted = this.silent; });
+    }
+  }
+
   private syncMusic() {
     for (const mode of ['menu', 'ride'] as MusicMode[]) {
       const play = this.musicMode === mode && !this.musicOff && !this.hidden && !!this.ctx;
-      let tr = this.tracks[mode];
-      if (play && !tr) {
-        const el = new window.Audio(mode === 'menu' ? menuUrl : rideUrl);
-        el.loop = true;
-        el.preload = 'auto';
-        el.volume = 0;
-        tr = this.tracks[mode] = { el, vol: 0, timer: 0 };
-      }
+      const tr = play ? this.track(mode) : this.tracks[mode];
       if (!tr) continue;
       const t = tr;
       t.el.muted = this.silent;
@@ -86,6 +111,7 @@ export class Audio {
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.primeMusic();
       if (this.musicMode) this.syncMusic();
       return;
     }
@@ -118,6 +144,7 @@ export class Audio {
     ({ g: this.windGain, filt: this.windFilter } = loop('lowpass', 400, 0.7));
     ({ g: this.carveGain, filt: this.carveFilter } = loop('bandpass', 1400, 0.9));
     ({ g: this.grindGain, filt: this.grindFilter } = loop('bandpass', 3200, 6));
+    this.primeMusic();
     this.syncMusic();
   }
 
@@ -163,12 +190,12 @@ export class Audio {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const k = Math.min(1, speed / 26);
-    this.windGain.gain.setTargetAtTime(0.03 + k * k * 0.22, t, 0.15);
+    this.windGain.gain.setTargetAtTime(0.015 + k * k * 0.09, t, 0.15);
     this.windFilter.frequency.setTargetAtTime((250 + k * 1300) * (1 - slow * 0.6), t, 0.15);
     const cv = grounded && !grinding ? Math.min(1, 0.25 + Math.abs(carve) * 0.9) * k : 0;
-    this.carveGain.gain.setTargetAtTime(cv * 0.32, t, 0.06);
+    this.carveGain.gain.setTargetAtTime(cv * 0.13, t, 0.06);
     this.carveFilter.frequency.setTargetAtTime(900 + k * 900 + Math.abs(carve) * 500, t, 0.08);
-    this.grindGain.gain.setTargetAtTime(grinding ? 0.16 : 0, t, 0.03);
+    this.grindGain.gain.setTargetAtTime(grinding ? 0.08 : 0, t, 0.03);
     this.grindFilter.frequency.setTargetAtTime(2600 + speed * 40, t, 0.05);
   }
 

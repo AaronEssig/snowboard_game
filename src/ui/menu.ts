@@ -252,6 +252,7 @@ export class Menu {
     const mn = $('menuNext');
     mn.innerHTML = Menu.steps(s);
     mn.classList.toggle('hidden', !mn.innerHTML);
+    $('rideBtn').classList.toggle('has-steps', !!mn.innerHTML);
     const next = BOARDS[s.board + 1];
     const bdot = $('boardDot');
     bdot.classList.toggle('on', !!next && s.points >= next.price);
@@ -283,7 +284,7 @@ export class Menu {
       label = `${TODAY_GOAL - today} more run${TODAY_GOAL - today > 1 ? 's' : ''}: <b>+2,000 flakes</b>`;
       if (isGolden(s.runs + 1)) label += ' · <b class="gold">Golden ×2</b>';
     }
-    return `<span class="ms-title">${title}</span><span class="ms-row">${dots}</span><span class="ms-label">${label}</span>`;
+    return `<span class="ms-title">${title}</span><span class="ms-row${rk ? ' long' : ''}">${dots}</span><span class="ms-label">${label}</span>`;
   }
 
   open(kind: PanelKind) {
