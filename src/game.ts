@@ -4,7 +4,7 @@ import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPL
 import { Course, HALF_W } from './world/course';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier } from './goals';
+import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -758,6 +758,21 @@ export class Game {
     $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
   }
 
+  /**
+   * Hat die heutige Strecke bis zum Ziel eine Halfpipe und einen XXL-Kicker? Die Strecke entsteht stückweise
+   * beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel durchrechnen (nur die Anordnung).
+   */
+  private courseCaps(): CourseCaps {
+    const c = this.course;
+    if (this.caps && this.caps.seed === c.seed && this.caps.finish === c.finish) return this.caps;
+    const probe = new Course(c.seed, c.finish);
+    probe.ensure(c.finish);
+    const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL') };
+    return this.caps;
+  }
+  private caps: (CourseCaps & { seed: number; finish: number }) | null = null;
+
   private rebuildCourse() {
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
@@ -906,7 +921,7 @@ export class Game {
     this.swipeBuf = [];
     this.popReq = false;
     this.acted = false;
-    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
+    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, this.courseCaps());
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
     this.goals.onDone = (g) => this.onGoal(g);

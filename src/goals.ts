@@ -48,14 +48,21 @@ function make(kind: GoalKind, t: number): Goal {
   return { kind, target, text, reward: Math.round((REWARD[t] * w) / 50) * 50, done: false, count: 0 };
 }
 
+/** Was die Strecke bis zum Ziel bietet: ohne Halfpipe oder XXL gibt es die Ziele dazu nicht */
+export interface CourseCaps {
+  pipe: boolean;
+  xxl: boolean;
+}
+
 export class RunGoals {
   list: Goal[] = [];
   onDone: (g: Goal) => void = () => {};
   private bailed = false;
 
-  constructor(tier: number, rand: () => number) {
-    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'pipeAirs', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
-    if (tier >= 1) pool.push('xxl');
+  constructor(tier: number, rand: () => number, caps: CourseCaps = { pipe: true, xxl: true }) {
+    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
+    if (caps.pipe) pool.push('pipeAirs');
+    if (tier >= 1 && caps.xxl) pool.push('xxl');
     // höchstens ein reines Punkte-Ziel, damit die drei sich unterscheiden
     const scoreKinds: GoalKind[] = ['combo', 'runScore'];
     while (this.list.length < 3 && pool.length) {
