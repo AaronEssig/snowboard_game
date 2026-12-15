@@ -257,6 +257,14 @@ export class Game {
       this.persist();
       this.audio.click();
     });
+    $('ghostsBtn').addEventListener('click', () => {
+      this.save.ghostsOff = !this.save.ghostsOff;
+      $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
+      this.persist();
+      this.audio.click();
+      this.loadGhosts();
+    });
+    $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
     this.audio.musicOff = !!this.save.musicOff;
     this.syncSound();
     this.audio.muted = this.save.muted;
@@ -417,8 +425,9 @@ export class Game {
     if (own) tracks.push({ name: 'You', score: own.s, me: true, data: own.d });
     this.ghosts.set(tracks);
     this.hud.setGhostDots(this.ghosts.dots);
+    if (this.save.ghostsOff) return;
     const others = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
-    if (key !== this.courseKey || !others.length) return;
+    if (key !== this.courseKey || !others.length || this.save.ghostsOff) return;
     this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false }))]);
     this.hud.setGhostDots(this.ghosts.dots);
   }

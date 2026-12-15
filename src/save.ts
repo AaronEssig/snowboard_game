@@ -14,6 +14,8 @@ export interface SaveData {
   muted: boolean;
   /** Musik aus (Pause-Menü), Geräusche bleiben */
   musicOff?: boolean;
+  /** Ghosts der besten Spieler aus (der eigene letzte Lauf bleibt) */
+  ghostsOff?: boolean;
   tutorial: number;
   /** geschaffte Lauf-Ziele insgesamt (bestimmt die Schwierigkeit neuer Ziele) */
   goalsDone: number;
