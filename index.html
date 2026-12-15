@@ -132,9 +132,11 @@
         <button class="b-play" id="resumeBtn"><svg><use href="#i-play" /></svg><span>Resume</span></button>
         <div class="pause-row"><button class="b-sec" id="restartBtn">Restart</button><button class="b-sec" id="liftBtn">Menu</button></div>
         <ol class="goal-list" id="pauseGoals"></ol>
-        <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
-        <label class="switch-row"><span>Music</span><button class="switch" id="musicBtn" role="switch" aria-checked="true"><i></i></button></label>
-        <label class="switch-row"><span>Top riders as ghosts</span><button class="switch" id="ghostsBtn" role="switch" aria-checked="true"><i></i></button></label>
+        <div class="pause-toggles">
+          <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
+          <label class="switch-row"><span>Music</span><button class="switch" id="musicBtn" role="switch" aria-checked="true"><i></i></button></label>
+          <label class="switch-row" title="Top riders of the day as ghosts"><span>Ghosts</span><button class="switch" id="ghostsBtn" role="switch" aria-checked="true" aria-label="Top riders as ghosts"><i></i></button></label>
+        </div>
         <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
       </div>
     </div>
