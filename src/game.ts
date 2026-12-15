@@ -789,6 +789,21 @@ export class Game {
     else for (let i = 0; i < times; i++) this.save.gifts.push(r.id);
   }
 
+  /**
+   * Abgebrochener Lauf: Missionen geben ihre XP sofort. Bringt das ein Level, käme die Belohnung sonst nie
+   * (der Ergebnis-Bildschirm zahlt nur Aufstiege innerhalb eines beendeten Laufs). Jedes Level genau einmal.
+   */
+  private payLevels() {
+    const from = levelOf(this.xpAtStart).level;
+    const to = levelOf(this.save.xp).level;
+    this.xpAtStart = this.save.xp;
+    if (to <= from) return;
+    let rw: Reward = levelReward(to);
+    for (let L = from + 1; L <= to; L++) this.grant((rw = levelReward(L)));
+    this.persist();
+    this.notice(`Level ${to}: ${rewardText(rw)}`);
+  }
+
   /** Missions-Fortschritt; fertige Missionen zeigen einen Hinweis */
   private mission(k: MissionKind, v = 1) {
     const done = bumpMission(this.save, k, v);
@@ -817,7 +832,8 @@ export class Game {
   openGift(id: string) {
     const i = this.save.gifts.indexOf(id);
     const c = CRATES.find((x) => x.id === id);
-    if (i < 0 || !c) return;
+    // während eine Kiste dreht, nimmt das Menü keine zweite an: dann darf auch kein Geschenk verbraucht werden
+    if (i < 0 || !c || this.menu.rolling) return;
     this.save.gifts.splice(i, 1);
     this.persist();
     this.menu.openFree(c, 'Your gift: ');
@@ -938,7 +954,10 @@ export class Game {
   backToTop(again = false) {
     if (this.state !== 'ride' || this.fading) return;
     this.fading = true;
-    if (!this.finished) this.bankCombo();
+    if (!this.finished) {
+      this.bankCombo();
+      this.payLevels();
+    }
     this.ads.gameplay(false);
     this.audio.whoosh();
     $('fade').classList.add('on');

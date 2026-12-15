@@ -201,6 +201,11 @@ export class Menu {
     return this.current !== null || !this.crateEl.classList.contains('hidden');
   }
 
+  /** Dreht gerade eine Kiste? Dann startet keine zweite. */
+  get rolling() {
+    return this.spinning;
+  }
+
   setReady(ready: boolean) {
     this.ride.disabled = !ready;
     $('rideLabel').textContent = ready ? 'Play' : 'Loading…';

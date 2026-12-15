@@ -154,7 +154,10 @@ export function localDay(t = Date.now()) {
 export function dailyState(s: SaveData, now = Date.now()) {
   const today = localDay(now);
   if (s.dailyDay === today) return { ready: false, streak: s.dailyStreak, today };
-  const yesterday = localDay(now - 86_400_000);
+  // gestern über das Kalenderdatum (nicht "jetzt minus 24 Stunden": das trifft am Tag der Zeitumstellung daneben)
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  const yesterday = localDay(y.getTime());
   const streak = s.dailyDay === yesterday ? s.dailyStreak + 1 : 1;
   return { ready: true, streak, today };
 }
