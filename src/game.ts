@@ -917,11 +917,8 @@ export class Game {
     const d = dailyState(this.save);
     const first = this.save.firstDay === d.today;
     const ready = d.ready && !first;
-    const html = ready
-      ? '<svg aria-hidden="true"><use href="#i-gift"/></svg>Daily bonus: <b>Claim</b>'
-      : d.ready
-        ? 'Come back tomorrow: <b>daily bonus</b>'
-        : `Tomorrow: <b>${rewardText(DAILY[dailyIndex(d.streak + 1)])}</b>`;
+    // über Play nur eine Zeile: der Knopf erscheint nur, wenn es wirklich etwas abzuholen gibt
+    const html = ready ? '<svg aria-hidden="true"><use href="#i-gift"/></svg>Daily bonus: <b>Claim</b>' : '';
     if (el.dataset.h === html) return;
     el.dataset.h = html;
     el.innerHTML = html;

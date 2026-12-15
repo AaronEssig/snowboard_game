@@ -6,7 +6,7 @@
 
 - Progress now saves to your CrazyGames account: flakes, boards, crates, levels and missions follow you to every device. Guest progress moves into your account when you log in.
 - Always a next reward: the reward road goes on after run 10 (bonus flakes every 5 runs, a crate every 10). The result screen names everything a run paid and shows what comes next.
-- Daily bonus button in the menu: claim it with one tap and see what waits tomorrow.
+- When your daily bonus is ready, a button next to the map countdown lets you claim it with one tap.
 - Easier first run: the first kicker comes after a few seconds, hints appear one at a time, and run goals show up after your first combo.
 - Fairer ride: a flip or spin started too late to finish is no longer started (it used to be a certain crash), arrow keys on the ramp count as a spin at take-off, the edge of the piste guides you back instead of sending you into the trees, and the landing boost is steady.
 - Missions never get stuck: targets follow your own best scores, and a finished mission is replaced by a different one.
@@ -25,7 +25,7 @@
 4. **Erster Lauf:** Start-Tor erklärt nur das Lenken, der erste Sprung kommt nach etwa 4 Sekunden, Ziele erscheinen erst nach der ersten Combo. Lauf 2 kündigt "2× XP" an.
 5. **Ergebnis-Karte:** nennt jede Belohnung des Laufs (Station, Level, Golden Run), zeigt immer das nächste Ziel, "Ride again" mit "+10% flakes" statt "×1.1". Leertaste/Enter fahren weiter. Tippen zählt erst 0,45 s nach Erscheinen (ruhender Daumen). Passt auf 320×568, 360×640, 568×320 und in die CrazyGames-Rahmen am Laptop (821×462, 1024×600). Die Leertaste gilt auch für einen mit Tab gewählten Knopf.
 6. **Belohnungs-Straße geht weiter:** nach Lauf 10 jede 5. Abfahrt 5.000 Flocken, jede 10. eine Powder Crate, jede 30. eine Pro Crate.
-7. **Tagesbonus sichtbar:** Knopf im Menü neben "New map in" ("Daily bonus: Claim", danach "Tomorrow: …"). Am ersten Tag: "Come back tomorrow: daily bonus".
+7. **Tagesbonus sichtbar:** Knopf "Daily bonus: Claim" neben "New map in", nur wenn der Bonus abholbereit ist. Sonst steht über Play nur der Countdown.
 8. **Missionen hängen nicht mehr fest:** höchstens eine Könner-Mission gleichzeitig, Bestwert-Ziele gut 10 % über dem eigenen Rekord, "Go on fire" erst ab 10.000 Punkten Bestwert, nie dieselbe Mission direkt wieder. Alte Spielstände werden einmal angepasst (Fortschritt und Belohnung bleiben).
 9. **Lauf-Ziele passen zur Tagesstrecke:** kein XXL- oder Halfpipe-Ziel, wenn die Strecke das nicht hat. Das Grind-Ziel zählt jetzt Meter auf einem Rail (8 bis 16 m) statt Sekunden: "Grind 2.2 s" war auf keiner Strecke zu schaffen, weil man auf dem Rail nicht bremsen kann. Das Flugzeit-Ziel verlangt nie mehr, als der größte Kicker des Tages hergibt (bisher bis 2,6 s, an vielen Tagen unerreichbar). Tempo-Ziele liegen über dem Grundtempo des Boards; sie bleiben das leichte Ziel (die erste große Landung reicht).
 10. **Fahrgefühl:** Dreh-Eingaben, die bis zur Landung nicht mehr fertig würden, werden nicht mehr angenommen (waren sichere Stürze; alles, was bisher noch gewertet wurde, zählt weiter), Pfeiltaste auf der Rampe zählt als Spin, Pistenrand führt zurück, Lande-Schub wächst nicht mehr über die Sitzung, klare Sturz-Texte, Pause bei Fensterwechsel, kein Rechtsklick-Menü.
