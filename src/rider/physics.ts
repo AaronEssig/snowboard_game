@@ -3,7 +3,7 @@
 // Ein Tempomat hält das Grundtempo hoch, damit zwischen den Hindernissen nie Leerlauf entsteht.
 import * as THREE from 'three';
 import { G, SUBSTEP, BoardTier } from '../config';
-import { Course, Rail, railClosest, railPoint } from '../world/course';
+import { Course, HALF_W, Rail, railClosest, railPoint } from '../world/course';
 import { PIPE_DIM, SurfTag } from '../world/features';
 
 /** so lange nach dem Verlassen der Schanzenfläche gilt man noch als "an der Kante" (s) */
@@ -119,7 +119,9 @@ export class RiderPhysics {
 
   /** Schub: für ein paar Sekunden schneller als der Tempomat. */
   boost(extra: number, secs: number) {
-    this.boostV = Math.max(this.boostV, Math.max(this.speed, this.cruise) + extra);
+    // ein abgelaufener Schub zählt nicht mehr: sonst trieb jeder spätere Schub auf das höchste Tempo der ganzen Sitzung zu
+    const v = Math.max(this.speed, this.cruise) + extra;
+    this.boostV = this.boostT > 0 ? Math.max(this.boostV, v) : v;
     this.boostT = Math.max(this.boostT, secs);
   }
 
@@ -141,6 +143,8 @@ export class RiderPhysics {
     this.rail = null;
     this.bailT = 0;
     this.slip = 0;
+    this.boostT = 0;
+    this.boostV = 0;
     this.heading.set(Math.sin(yaw), 0, Math.cos(yaw));
     this.course.normal(x, z, this.normal);
   }
@@ -245,6 +249,9 @@ export class RiderPhysics {
     const k = clamp((sp - 5) / 20, 0, 1);
     const steering = Math.abs(inp.steer) > 0.05;
     let w = -this.steer * (2.7 - 1.15 * k);
+    // auf der Rampe lenkt das Board nur noch wenig: eine Taste, die dort schon für die Drehung gedrückt wird
+    // (oder der Lenk-Daumen beim Wischen), soll den Absprung nicht verbiegen
+    if (tag?.kind === 'ramp') w *= 0.25;
     // ohne Eingabe legt sich das Board in die Fahrtrichtung;
     // fast im Stand dreht es sich hangabwärts, damit man nirgends hängen bleibt
     if (!steering) {
@@ -273,7 +280,13 @@ export class RiderPhysics {
       const fallY = Math.atan2(c.cx(this.pos.z + 6) - c.cx(this.pos.z), 6);
       const dv = wrapPi(this.yaw - fallY);
       const lim = 1.45;
-      if (Math.abs(dv) > lim) this.yaw = wrapPi(this.yaw - Math.sign(dv) * Math.min(Math.abs(dv) - lim, 3 * dt));
+      // Pistenrand: je näher am Rand, desto weniger darf das Board nach außen zeigen; dahinter zeigt es zurück.
+      // Wer eine Lenktaste gedrückt hält, fährt so am Rand entlang statt in den Wald und den Hang hinauf.
+      const u = this.pos.x - c.cx(this.pos.z);
+      const out = clamp((Math.abs(u) - (HALF_W - 14)) / 12, 0, 1.25);
+      const hi = u > 0 ? lim * (1 - out) : lim, lo = u < 0 ? -lim * (1 - out) : -lim;
+      if (dv > hi) this.yaw = wrapPi(this.yaw - Math.min(dv - hi, (out > 0 && u > 0 ? 6 : 3) * dt));
+      else if (dv < lo) this.yaw = wrapPi(this.yaw + Math.min(lo - dv, (out > 0 && u < 0 ? 6 : 3) * dt));
     }
     this.turnRate = w;
 

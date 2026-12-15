@@ -129,6 +129,10 @@ export class Game {
   private tutSkips = 0;
   /** Sprünge, bei denen noch gar nichts gedrückt war: die zählen (zweimal) nicht als verpasst */
   private tutIdle = 0;
+  /** "hoch" kurz vor der Landung gedrückt (Spielzeit): wird direkt nach der Landung ein Sprung */
+  private popBuf = -9;
+  /** Stürze in diesem Lauf, weil eine Drehung nicht fertig wurde */
+  private lateBails = 0;
   /** Lauf-Ziele wurden in diesem Lauf schon eingeblendet (im allerersten Lauf erst nach der ersten Combo) */
   private goalsShown = true;
   private fading = false;
@@ -295,6 +299,10 @@ export class Game {
       this.audio.setHidden(document.hidden);
       if (document.hidden && this.state === 'ride') this.setPaused(true);
     });
+    // anderes Fenster oder Klick neben das Spiel: die Tasten kommen nicht mehr an, also auch pausieren
+    window.addEventListener('blur', () => this.state === 'ride' && this.setPaused(true));
+    // Rechtsklick beim Fahren: kein Browser-Menü über dem laufenden Spiel
+    window.addEventListener('contextmenu', (e) => this.state === 'ride' && e.preventDefault());
     // Ton freischalten: iOS und Android zählen bei Fingern erst das Loslassen als Geste (touchend, click), nicht das Auflegen
     const unlock = () => this.audio.unlock();
     for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock);
@@ -935,6 +943,8 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
+    this.popBuf = -9;
+    this.lateBails = 0;
     this.acted = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, this.courseCaps());
     this.xpAtStart = this.save.xp;
@@ -1050,7 +1060,7 @@ export class Game {
     };
     ph.onSlam = () => {
       this.audio.bonk();
-      this.doBail('Slammed');
+      this.doBail('Hit the side');
     };
     ph.onBonk = () => {
       this.log({ ev: 'bonk' });
@@ -1100,6 +1110,8 @@ export class Game {
     if (ph.bailT > 0) return;
     if (ph.mode === 'air' && tr.plan) {
       const got = tr.input(s);
+      // zu knapp vor dem Boden: "hoch" ist dann als Sprung gleich nach der Landung gemeint
+      if (!got && s === 'up' && tr.left < 0.3) this.popBuf = this.t;
       if (!got) return;
       this.audio.swish(s, tr.moves);
       this.hud.setLive(tr.liveName());
@@ -1234,14 +1246,18 @@ export class Game {
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
     if (res && !res.bail && err > 0.95) {
       res.bail = true;
-      res.bailReason = 'Under-rotated';
+      res.bailReason = 'Landed sideways';
       res.points = 0;
     }
     this.log({ ev: 'land', impact: +l.impact.toFixed(1), zone: l.onLandingZone, trick: res?.name, pts: res?.points, bail: res?.bail ? res.bailReason : undefined, sketchy: res?.sketchy, perfect: res?.perfect, err: +err.toFixed(2) });
     if (res?.bail) {
       this.doBail(res.bailReason);
+      // zweimal im Lauf nicht fertig gedreht: einmal sagen, woran es liegt
+      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2) this.hud.showHint(this.isTouch ? 'Tip: swipe right after take-off, not just before landing' : 'Tip: start spins and flips right after take-off', 4);
       return;
     }
+    if (this.t - this.popBuf < 0.3 && this.state === 'ride' && !this.finished) this.popReq = true;
+    this.popBuf = -9;
     this.rider.onLanded(this.rider.isSwitchLanding());
     const strength = Math.min(1, l.impact / 14);
     this.audio.land(strength);
@@ -1283,6 +1299,8 @@ export class Game {
   }
 
   private addTrick(name: string, pts: number, o: { perfect?: boolean; big?: boolean; sketchy?: boolean; small?: boolean } = {}) {
+    // die Auswertung steht schon: nichts mehr gutschreiben, was dort nicht mehr auftaucht
+    if (this.endShown) return;
     // Wiederholung in derselben Combo: halbe, dann viertel Punkte
     const key = name.replace(/^Sketchy /, '');
     const rep = this.combo.names.get(key) ?? 0;
@@ -1313,6 +1331,8 @@ export class Game {
     }
     // volle Combo: sofort sichern und feiern
     if (this.combo.n >= COMBO_MAX) this.bankCombo(true);
+    // Landung erst hinter der Ziellinie: gleich sichern, damit der Trick noch in der Auswertung steht
+    else if (this.finished) this.bankCombo();
   }
 
   private addHype(v: number) {

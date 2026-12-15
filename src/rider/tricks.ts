@@ -102,18 +102,26 @@ export class TrickRunner {
     if (!p) return null;
     const left = this.left;
     if (left < 0.12) return null;
-    this.moves++;
+    // so viel lässt sich bis zur Landung noch sauber drehen (kurz vor dem Boden bis 1.9× schneller, siehe update)
+    const reach = (rate: number) => left * rate * 1.9 - 0.2;
     if (m === 'left' || m === 'right') {
       const dir = m === 'right' ? -1 : 1;
+      let to = this.spinT;
       // Richtungswechsel: erst fertig drehen lassen, dann in die neue Richtung weiter
-      if (this.spinT !== 0 && Math.sign(this.spinT) !== dir) {
-        this.spinT = Math.round(this.spin / TAU) * TAU;
-        if (Math.abs(this.spinT - this.spin) > PI * 0.75) this.spinT = Math.sign(this.spin) * Math.ceil(Math.abs(this.spin) / TAU) * TAU;
-        this.spinT += dir * TAU;
-      } else this.spinT += dir * TAU;
+      if (to !== 0 && Math.sign(to) !== dir) {
+        to = Math.round(this.spin / TAU) * TAU;
+        if (Math.abs(to - this.spin) > PI * 0.75) to = Math.sign(this.spin) * Math.ceil(Math.abs(this.spin) / TAU) * TAU;
+      }
+      to += dir * TAU;
+      // eine Drehung, die nicht mehr fertig wird, wäre ein sicherer Sturz: dann lieber gar nicht annehmen
+      if (Math.abs(to - this.spin) > reach(this.spinRate)) return null;
+      this.spinT = to;
+      this.moves++;
       this.usedSpin = true;
       return `${Math.round((Math.abs(this.spinT) * 180) / PI)}`;
     }
+    if (m === 'up' && this.flipT + TAU - this.flip > reach(this.flipRate)) return null;
+    this.moves++;
     if (m === 'up') {
       this.flipT += TAU;
       const n = Math.round(this.flipT / TAU);
@@ -205,8 +213,8 @@ export class TrickRunner {
     let bailReason = '';
     // Stürze nur durch eigene Fehler (zu spät/zu viel gedreht). In der Luft lenkt man nicht,
     // also wird eine harte Landung nur wackelig, nie ein Sturz.
-    if (restFlip > 0.55) bailReason = 'Over-rotated';
-    else if (restSpin > 0.7) bailReason = 'Too late!';
+    if (restFlip > 0.55) bailReason = 'Flip not finished';
+    else if (restSpin > 0.7) bailReason = 'Spin not finished';
     const bail = bailReason !== '';
     const sketchy = !bail && (restSpin > 0.3 || impact > IMPACT_SKETCHY);
     const flips = Math.round(this.flipT / TAU);

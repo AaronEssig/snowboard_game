@@ -51,9 +51,10 @@ export class Input {
       if (!this.enabled) return;
       const s: Swipe | null = k === 'arrowleft' || k === 'a' || k === 'q' ? 'left' : k === 'arrowright' || k === 'd' ? 'right' : k === 'arrowup' || k === 'w' || k === ' ' || k === 'z' ? 'up' : k === 'arrowdown' || k === 's' ? 'down' : null;
       if (s) {
-        // seitliche Tasten lenken am Boden; nur in der Luft sind sie ein Trick
+        // seitliche Tasten lenken am Boden; in der Luft sind sie ein Trick, und auf der Schanze zählen sie
+        // (wie ein Wischer) schon für den Absprung
         if (s === 'left' || s === 'right') {
-          if (this.air) this.queue.push(s);
+          if (this.air || this.ramp) this.queue.push(s);
         } else {
           this.queue.push(s);
           if (s === 'down') this.keyGrab = true;
