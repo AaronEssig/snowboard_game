@@ -176,6 +176,7 @@ export class Game {
 
   constructor() {
     this.save = load();
+    this.initLvlPaid();
     // Vor dem SDK-Start nur eine Vermutung: grober Haupt-Zeiger = Handy oder Tablet. boot() fragt danach die Plattform.
     // Bewusst kein 'ontouchstart': das haben auch Laptops und Chromebooks mit Touchscreen.
     this.isTouch = this.lowGfx = matchMedia('(pointer: coarse)').matches;
@@ -560,6 +561,8 @@ export class Game {
     } finally {
       $('menu').inert = false;
     }
+    // Level, das eine Mission mitten in einem nie beendeten Lauf gebracht hat (Tab geschlossen): jetzt nachzahlen
+    this.payLevels();
     this.funnel = new Funnel(this.save.runs > 0);
     // CrazyGames-Name für die Bestenliste (Gäste: "Rider" + Ziffern)
     this.lb.setUser(user, () => this.ads.userToken());
@@ -624,7 +627,10 @@ export class Game {
     // der bisherige Stand bleibt unter seinem bisherigen Namen auf dem Gerät liegen
     this.persist();
     const s = linkCloud(this.save, store, this.user);
-    if (s) this.adoptSave(s);
+    if (s) {
+      this.adoptSave(s);
+      this.payLevels();
+    }
     this.persist();
   }
 
@@ -641,6 +647,7 @@ export class Game {
     for (const k of Object.keys(cur)) delete cur[k];
     Object.assign(this.save, s);
     if (this.save.musicOff === undefined) this.save.musicOff = !!this.save.muted;
+    this.initLvlPaid();
     refillMissions(this.save);
     // (über die Setter: nach einer Anmeldung mitten im Spiel läuft der Ton schon)
     this.audio.setMusicOff(!!this.save.musicOff);
@@ -976,18 +983,34 @@ export class Game {
   }
 
   /**
-   * Abgebrochener Lauf: Missionen geben ihre XP sofort. Bringt das ein Level, käme die Belohnung sonst nie
-   * (der Ergebnis-Bildschirm zahlt nur Aufstiege innerhalb eines beendeten Laufs). Jedes Level genau einmal.
+   * Level-Belohnungen, die noch ausstehen: jedes Level genau einmal. Der Spielstand merkt sich das höchste bezahlte
+   * Level (lvlPaid), denn Missionen geben ihre XP sofort und speichern sie: wer danach mitten im Lauf den Tab schließt
+   * (oder wessen Handy ihn im Hintergrund verwirft), hätte das Level, aber nie die Belohnung dazu.
    */
-  private payLevels() {
-    const from = levelOf(this.xpAtStart).level;
+  private owedLevels() {
+    const ups: { level: number; reward: Reward }[] = [];
     const to = levelOf(this.save.xp).level;
-    this.xpAtStart = this.save.xp;
-    if (to <= from) return;
-    let rw: Reward = levelReward(to);
-    for (let L = from + 1; L <= to; L++) this.grant((rw = levelReward(L)));
+    for (let L = this.save.lvlPaid + 1; L <= to; L++) {
+      const rw = levelReward(L);
+      this.grant(rw);
+      ups.push({ level: L, reward: rw });
+    }
+    this.save.lvlPaid = Math.max(this.save.lvlPaid, to);
+    return ups;
+  }
+
+  /** Spielstände von vor 6.2 kennen das Feld nicht: dort gilt alles bis zum heutigen Level als bezahlt */
+  private initLvlPaid() {
+    if (!(this.save.lvlPaid >= 0)) this.save.lvlPaid = levelOf(this.save.xp).level;
+  }
+
+  /** Ausstehende Level-Belohnungen ohne Ergebnis-Bildschirm zahlen (abgebrochener Lauf, oder beim Laden) */
+  private payLevels() {
+    const ups = this.owedLevels();
+    if (!ups.length) return;
     this.persist();
-    this.notice(`Level ${to}: ${rewardText(rw)}`);
+    const last = ups[ups.length - 1];
+    this.notice(`Level ${last.level}: ${rewardText(last.reward)}`);
   }
 
   /** Missions-Fortschritt; fertige Missionen zeigen einen Hinweis */
@@ -1738,7 +1761,8 @@ export class Game {
         this.goals.speed(kmh);
       }
       this.hud.setProgress(pos.z / this.course.finish);
-      if (pos.z >= this.course.finish) this.crossFinish();
+      // nicht mehr hinter der Blende (Restart oder Menu kurz vor dem Ziel): der Lauf ist dann abgebrochen und zählt nicht
+      if (pos.z >= this.course.finish && !this.fading) this.crossFinish();
     } else {
       this.finishT += dtReal;
       if (this.finishT > 0.8 && !this.endShown && !this.fading) this.showRunEnd();
@@ -1875,12 +1899,7 @@ export class Game {
     const before = levelOf(this.xpAtStart);
     this.save.xp += gain;
     const after = levelOf(this.save.xp);
-    const ups: { level: number; reward: Reward }[] = [];
-    for (let L = before.level + 1; L <= after.level; L++) {
-      const rw = levelReward(L);
-      this.grant(rw);
-      ups.push({ level: L, reward: rw });
-    }
+    const ups = this.owedLevels();
     // Tagesziel: 5 Abfahrten am Tag = 2.000 Flocken (Grund für noch ein paar Läufe und fürs Wiederkommen)
     const today = localDay();
     if (this.save.todayDay !== today) {

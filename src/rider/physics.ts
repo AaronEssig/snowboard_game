@@ -286,7 +286,8 @@ export class RiderPhysics {
       // Pistenrand: je näher am Rand, desto weniger darf das Board nach außen zeigen; dahinter zeigt es zurück.
       // Wer eine Lenktaste gedrückt hält, fährt so am Rand entlang statt in den Wald und den Hang hinauf.
       const u = this.pos.x - c.cx(this.pos.z);
-      const out = clamp((Math.abs(u) - (HALF_W - 14)) / 12, 0, 1.25);
+      // (nicht beim Bremsen hinter dem Ziel: quer gestellt zeigt das Board nach außen, sonst käme der Fahrer am Rand nicht zum Stehen)
+      const out = inp.brake ? 0 : clamp((Math.abs(u) - (HALF_W - 14)) / 12, 0, 1.25);
       const hi = u > 0 ? lim * (1 - out) : lim, lo = u < 0 ? -lim * (1 - out) : -lim;
       if (dv > hi) this.yaw = wrapPi(this.yaw - Math.min(dv - hi, (out > 0 && u > 0 ? 6 : 3) * dt));
       else if (dv < lo) this.yaw = wrapPi(this.yaw + Math.min(lo - dv, (out > 0 && u < 0 ? 6 : 3) * dt));

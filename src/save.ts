@@ -53,6 +53,8 @@ export interface SaveData {
   rev: number;
   /** Kennung dieses Spielstands (zufällig, einmal vergeben): zwei Stände mit verschiedener Kennung stammen nicht voneinander ab */
   sid: string;
+  /** höchstes Level, dessen Belohnung schon bezahlt ist; -1 = unbekannt (Spielstand von vor 6.2): dann gilt das heutige Level */
+  lvlPaid: number;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -220,6 +222,7 @@ export const DEFAULT_SAVE: SaveData = {
   firstDay: '',
   rev: 0,
   sid: '',
+  lvlPaid: -1,
 };
 
 const newSid = () => Math.random().toString(36).slice(2, 12);
