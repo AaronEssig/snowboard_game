@@ -226,7 +226,10 @@ export class Game {
       this.backToTop();
     });
     $('doubleBtn').addEventListener('click', () => this.doubleRun());
-    for (const id of ['soundBtn', 'menuSound']) $(id).addEventListener('click', () => this.toggleSound());
+    $('soundBtn').addEventListener('click', () => this.toggleSound());
+    $('menuSound').addEventListener('click', () => this.toggleAllAudio());
+    // alte Spielstände: "Sound aus" hieß früher auch Musik aus
+    if (this.save.musicOff === undefined) this.save.musicOff = !!this.save.muted;
     $('musicBtn').addEventListener('click', () => {
       this.save.musicOff = !this.save.musicOff;
       this.audio.setMusicOff(this.save.musicOff);
@@ -276,11 +279,24 @@ export class Game {
     this.audio.click();
   }
 
+  /** Lautsprecher im Menü: alles (Geräusche + Musik) aus oder wieder an */
+  private toggleAllAudio() {
+    const allOff = this.save.muted && !!this.save.musicOff;
+    this.save.muted = !allOff;
+    this.save.musicOff = !allOff;
+    this.audio.setMuted(this.save.muted);
+    this.audio.setMusicOff(this.save.musicOff);
+    this.syncSound();
+    this.persist();
+    this.audio.click();
+  }
+
   private syncSound() {
+    const allOff = this.save.muted && !!this.save.musicOff;
     $('soundBtn').setAttribute('aria-checked', String(!this.save.muted));
     $('musicBtn').setAttribute('aria-checked', String(!this.save.musicOff));
-    $('menuSound').classList.toggle('off', this.save.muted);
-    $('menuSound').setAttribute('aria-label', this.save.muted ? 'Sound on' : 'Sound off');
+    $('menuSound').classList.toggle('off', allOff);
+    $('menuSound').setAttribute('aria-label', allOff ? 'Sound on' : 'Sound off');
   }
 
   /** kurze Meldung unten in der Mitte */

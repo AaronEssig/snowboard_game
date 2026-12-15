@@ -79,8 +79,8 @@ export class Audio {
       t.el.muted = true;
       t.el.play().then(() => {
         if (this.musicMode !== mode || this.musicOff || this.hidden) t.el.pause();
-        t.el.muted = wasMuted || this.silent;
-      }).catch(() => { t.primed = false; t.el.muted = this.silent; });
+        t.el.muted = wasMuted || this.musicSilent;
+      }).catch(() => { t.primed = false; t.el.muted = this.musicSilent; });
     }
   }
 
@@ -90,7 +90,7 @@ export class Audio {
       const tr = play ? this.track(mode) : this.tracks[mode];
       if (!tr) continue;
       const t = tr;
-      t.el.muted = this.silent;
+      t.el.muted = this.musicSilent;
       const max = mode === 'menu' ? MUSIC_VOL : RIDE_VOL;
       const target = play ? (mode === 'ride' && this.paused ? max * 0.4 : max) : 0;
       if (play && t.el.paused) t.el.play().catch(() => {});
@@ -156,9 +156,15 @@ export class Audio {
     return this.muted || this.adMute || this.platformMute;
   }
 
+  /** Musik stumm: nur Werbung oder Plattform. Der Sound-Schalter betrifft die Musik nicht,
+   *  dafür gibt es den eigenen Music-Schalter (musicOff). */
+  get musicSilent() {
+    return this.adMute || this.platformMute;
+  }
+
   private applyGain() {
     if (this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : 0.75, this.ctx.currentTime, 0.05);
-    for (const t of Object.values(this.tracks)) if (t) t.el.muted = this.silent;
+    for (const t of Object.values(this.tracks)) if (t) t.el.muted = this.musicSilent;
   }
 
   setMuted(m: boolean) {

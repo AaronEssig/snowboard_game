@@ -2,9 +2,8 @@
 import { BOARDS, CRATES, CRATE_MULTI, Crate, RARITIES, Rarity, SKINS, Skin, DUPLICATE_REFUND, rarityIndex, STARTER } from '../config';
 import { SaveData } from '../save';
 
-const TODAY_GOAL = 5;
 import { skinThumb } from '../rider/boardart';
-import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP, rookieNext, isGolden, ROOKIE, ROOKIE_LEN, localDay } from '../progress';
+import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -249,10 +248,6 @@ export class Menu {
     dot.classList.toggle('gift', gifts > 0);
     dot.textContent = can > 9 ? '9+' : String(can);
     // Fortschritts-Leiste über dem Play-Knopf: erst die Rookie Road (10 Läufe), danach das Tagesziel (5 Läufe)
-    const mn = $('menuNext');
-    mn.innerHTML = Menu.steps(s);
-    mn.classList.toggle('hidden', !mn.innerHTML);
-    $('rideBtn').classList.toggle('has-steps', !!mn.innerHTML);
     const next = BOARDS[s.board + 1];
     const bdot = $('boardDot');
     bdot.classList.toggle('on', !!next && s.points >= next.price);
@@ -260,33 +255,6 @@ export class Menu {
   }
 
   /** Stepper: erledigte Punkte gefüllt, nächster Lauf hervorgehoben, Belohnungen als Symbol */
-  static steps(s: SaveData) {
-    const rk = rookieNext(s.runs);
-    const ico = (id: string) => `<svg><use href="#${id}" /></svg>`;
-    let dots = '', label = '', title = '';
-    if (rk) {
-      title = 'Rookie Road';
-      for (let r = 1; r <= ROOKIE_LEN; r++) {
-        const st = ROOKIE.find((x) => x.run === r);
-        const cls = r <= s.runs ? 'done' : r === s.runs + 1 ? 'now' : '';
-        const gift = st ? (st.r.kind === 'crate' ? ico('i-gift') : ico('i-flake')) : '';
-        dots += `<i class="st ${cls}${st ? ' rw' : ''}${st && st.r.kind === 'crate' ? ' crate' : ''}">${r <= s.runs ? ico('i-check') : gift}</i>`;
-      }
-      label = rk.run === s.runs + 1 ? `Next run: <b>${rewardText(rk.r)}</b>` : `Run ${rk.run}: <b>${rewardText(rk.r)}</b>`;
-    } else {
-      const today = s.todayDay === localDay() ? s.todayRuns : 0;
-      if (today >= TODAY_GOAL) return isGolden(s.runs + 1) ? `<p class="ms-label">Next run: <b>Golden run ×2</b></p>` : '';
-      title = 'Today';
-      for (let r = 1; r <= TODAY_GOAL; r++) {
-        const cls = r <= today ? 'done' : r === today + 1 ? 'now' : '';
-        dots += `<i class="st ${cls}${r === TODAY_GOAL ? ' rw' : ''}">${r <= today ? ico('i-check') : r === TODAY_GOAL ? ico('i-flake') : ''}</i>`;
-      }
-      label = `${TODAY_GOAL - today} more run${TODAY_GOAL - today > 1 ? 's' : ''}: <b>+2,000 flakes</b>`;
-      if (isGolden(s.runs + 1)) label += ' · <b class="gold">Golden ×2</b>';
-    }
-    return `<span class="ms-title">${title}</span><span class="ms-row${rk ? ' long' : ''}">${dots}</span><span class="ms-label">${label}</span>`;
-  }
-
   open(kind: PanelKind) {
     this.current = kind;
     this.panel.classList.remove('hidden');
