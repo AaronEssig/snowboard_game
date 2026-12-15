@@ -400,9 +400,9 @@ export class Game {
     (this.scene.background as THREE.Color).setHex(p.horizon);
   }
 
-  /** Tagesstrecke einer Welt: alle Spieler fahren heute in dieser Welt dieselbe Strecke */
-  private dailySeed(world: number) {
-    this.courseKey = `${dayKey(Date.now())}:${world}`;
+  /** Eine Tagesstrecke für alle Spieler; die Welt (Farben) wechselt nur optisch */
+  private dailySeed(_world: number) {
+    this.courseKey = `${dayKey(Date.now())}:0`;
     let h = 0x811c9dc5;
     for (let i = 0; i < this.courseKey.length; i++) h = Math.imul(h ^ this.courseKey.charCodeAt(i), 0x01000193) >>> 0;
     return h & 0x7fffffff;
@@ -650,10 +650,9 @@ export class Game {
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
   private rebuildCourse() {
-    const key = this.courseKey;
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
-    if (key !== this.courseKey) this.loadGhosts();
+    this.loadGhosts();
     this.placeAtStart();
     let guard = 0;
     while (!this.view.ready(this.rider.pos.z) && guard++ < 80) this.view.update(this.rider.pos.z, 6);
