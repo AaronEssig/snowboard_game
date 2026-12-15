@@ -131,6 +131,8 @@ export class Game {
   private tutIdle = 0;
   /** Station der Belohnungs-Straße, die an der Ziellinie gutgeschrieben wurde (für die Auswertung) */
   private station: { run: number; r: Reward } | null = null;
+  /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
+  private toldDaily = false;
   /** "hoch" kurz vor der Landung gedrückt (Spielzeit): wird direkt nach der Landung ein Sprung */
   private popBuf = -9;
   /** Stürze in diesem Lauf, weil eine Drehung nicht fertig wurde */
@@ -234,6 +236,15 @@ export class Game {
     };
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
+    // Tagesbonus gleich im Menü abholen (vorher erschien er erst nach einem Lauf und einem Tipp auf "Menu")
+    $('dailyChip').addEventListener('click', () => {
+      const d = dailyState(this.save);
+      if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open || this.ads.adBusy) return;
+      if (!d.ready || this.save.firstDay === d.today) return;
+      this.audio.click();
+      this.daily.show(d.streak, this.ads.canReward);
+      this.syncBanners();
+    });
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -776,6 +787,24 @@ export class Game {
     const m = Math.max(1, Math.ceil(left / 60000));
     const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
     $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
+    this.dailyChip();
+  }
+
+  /** Hinweis über Play: Tagesbonus abholbereit (antippen), sonst was morgen wartet. Am ersten Spieltag nur die Ankündigung. */
+  private dailyChip() {
+    const el = $('dailyChip') as HTMLButtonElement;
+    const d = dailyState(this.save);
+    const first = this.save.firstDay === d.today;
+    const ready = d.ready && !first;
+    const html = ready
+      ? '<svg aria-hidden="true"><use href="#i-gift"/></svg>Daily bonus: <b>Claim</b>'
+      : d.ready
+        ? 'Come back tomorrow: <b>daily bonus</b>'
+        : `Tomorrow: <b>${rewardText(DAILY[dailyIndex(d.streak + 1)])}</b>`;
+    if (el.dataset.h === html) return;
+    el.dataset.h = html;
+    el.innerHTML = html;
+    el.disabled = !ready;
   }
 
   /**
@@ -897,6 +926,7 @@ export class Game {
     this.audio.buy();
     this.log({ ev: 'daily', streak: d.streak, double });
     this.daily.hide();
+    this.dailyChip();
     this.menu.refresh();
     this.syncBanners();
     setTimeout(() => this.menuIdle(), 250);
@@ -1778,6 +1808,11 @@ export class Game {
     near.innerHTML = '';
     // knapp am eigenen Rekord vorbei: groß und motivierend, aber nur wenn es wirklich knapp ist
     if (!best && prevBest > 0 && total < prevBest && total > 0 && prevBest - total <= prevBest * 0.35) this.nearLine(`Only <b>${fmt(prevBest - total)}</b> to beat your best!`);
+    // erster Spieltag: einmal je Sitzung sagen, dass morgen etwas wartet (den Tagesbonus gibt es ab dem zweiten Tag)
+    else if (!this.toldDaily && this.save.runs >= 3 && this.save.firstDay === today && this.save.dailyDay === '') {
+      this.toldDaily = true;
+      this.nearLine('Come back tomorrow: <b>daily bonus</b> and a new park');
+    }
     this.rankWait();
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;

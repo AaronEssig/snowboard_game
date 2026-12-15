@@ -245,7 +245,15 @@ body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
 .logo .l2 { color: var(--yellow); margin-left: 0.36em; }
 .m-bottom { display: flex; flex-direction: column; width: 100%; max-width: 420px; margin-top: auto; }
 .m-bottom .b-play { height: clamp(88px, 15vh, 128px); font-size: clamp(48px, 9vh, 78px); border-radius: 28px; border-width: 6px; box-shadow: 0 10px 0 var(--ink), inset 0 -8px 0 rgba(200, 120, 0, 0.25), inset 0 6px 0 rgba(255, 255, 255, 0.55); transform: rotate(-3deg); margin-bottom: clamp(26px, 6vh, 50px); animation: pulse 1.8s ease-in-out infinite; }
-.m-day { margin: 0 0 12px; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: rgba(20, 30, 60, 0.55); padding: 5px 12px; border-radius: 999px; letter-spacing: 0.02em; white-space: nowrap; }
+.m-info { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; margin: 0 0 12px; }
+.m-gift { display: inline-flex; align-items: center; gap: 6px; font: 800 14px/1.2 var(--body); color: #fff; background: rgba(20, 30, 60, 0.55); padding: 5px 12px; border: 0; border-radius: 999px; letter-spacing: 0.02em; white-space: nowrap; }
+.m-gift:empty { display: none; }
+.m-gift b { color: var(--yellow); font-weight: 800; }
+.m-gift svg { width: 16px; height: 16px; fill: currentColor; }
+.m-gift:not(:disabled) { background: var(--yellow); color: var(--ink); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); padding: 4px 12px; cursor: pointer; animation: pulse 1.8s ease-in-out infinite; }
+.m-gift:not(:disabled) b { color: var(--pink); font-weight: 900; }
+.m-gift:not(:disabled):active { transform: translateY(3px); box-shadow: 0 0 0 var(--ink); }
+.m-day { margin: 0; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: rgba(20, 30, 60, 0.55); padding: 5px 12px; border-radius: 999px; letter-spacing: 0.02em; white-space: nowrap; }
 .m-day:empty { display: none; }
 .m-day b { color: var(--yellow); font-weight: 800; }
 .m-bottom .b-play svg { width: 0.78em; height: 0.78em; }
@@ -1082,7 +1090,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #crate::before, .d-gift, .ta-steps li.now, .badge.on, .e-title.best, .h-hype svg, body.on-fire #hud::before, .fx-rays, .fx-sp, .m-bottom .b-play { animation: none; }
+  #crate::before, .d-gift, .ta-steps li.now, .badge.on, .e-title.best, .h-hype svg, body.on-fire #hud::before, .fx-rays, .fx-sp, .m-bottom .b-play, .m-gift:not(:disabled) { animation: none; }
 }
 
 /* nächstes Ziel über dem Play-Knopf */
