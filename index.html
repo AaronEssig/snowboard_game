@@ -92,7 +92,7 @@
           <p class="lb-note">Only your runs on this device so far</p>
         </section>
         <div class="m-bottom">
-          <p class="m-next hidden" id="menuNext"></p>
+          <div class="m-steps" id="menuNext" aria-live="polite"></div>
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">
             <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><em class="badge" id="crateDot"></em></button>
@@ -134,6 +134,7 @@
         <div class="pause-row"><button class="b-sec" id="restartBtn">Restart</button><button class="b-sec" id="liftBtn">Menu</button></div>
         <ol class="goal-list" id="pauseGoals"></ol>
         <label class="switch-row"><span>Sound</span><button class="switch" id="soundBtn" role="switch" aria-checked="true"><i></i></button></label>
+        <label class="switch-row"><span>Music</span><button class="switch" id="musicBtn" role="switch" aria-checked="true"><i></i></button></label>
         <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
       </div>
     </div>
@@ -143,6 +144,7 @@
         <h2 class="e-title" id="runTitle">Finish!</h2>
         <div class="e-score"><svg><use href="#i-flake" /></svg><b id="runTotal">0</b></div>
         <p class="e-near" id="runNear"></p>
+        <div class="e-rank hidden" id="runRank" aria-live="polite"></div>
         <p class="e-trick" id="runTrick"></p>
         <div class="e-xp" id="runXp"><span class="x-badge"><small>Lv</small><b class="x-lvl">1</b></span><div class="x-bar"><em></em></div><span class="x-gain">+0 XP</span></div>
         <div class="e-rookie hidden" id="runRookie"></div>

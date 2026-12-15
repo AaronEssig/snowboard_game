@@ -22,7 +22,7 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard } from './leaderboard';
+import { Leaderboard, LbView } from './leaderboard';
 import { LbPanel } from './ui/lbpanel';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -188,7 +188,7 @@ export class Game {
     startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
     this.menu.onShow = () => {
       this.lbPanel.refresh();
-      this.audio.setMusic(true);
+      this.audio.setMusic('menu');
     };
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
@@ -227,6 +227,14 @@ export class Game {
     });
     $('doubleBtn').addEventListener('click', () => this.doubleRun());
     for (const id of ['soundBtn', 'menuSound']) $(id).addEventListener('click', () => this.toggleSound());
+    $('musicBtn').addEventListener('click', () => {
+      this.save.musicOff = !this.save.musicOff;
+      this.audio.setMusicOff(this.save.musicOff);
+      this.syncSound();
+      this.persist();
+      this.audio.click();
+    });
+    this.audio.musicOff = !!this.save.musicOff;
     this.syncSound();
     this.audio.muted = this.save.muted;
     // Tab verlassen: beim Fahren automatisch pausieren
@@ -270,6 +278,7 @@ export class Game {
 
   private syncSound() {
     $('soundBtn').setAttribute('aria-checked', String(!this.save.muted));
+    $('musicBtn').setAttribute('aria-checked', String(!this.save.musicOff));
     $('menuSound').classList.toggle('off', this.save.muted);
     $('menuSound').setAttribute('aria-label', this.save.muted ? 'Sound on' : 'Sound off');
   }
@@ -691,7 +700,7 @@ export class Game {
     if (!hold) this.audio.unlock();
     this.introHold = hold;
     this.state = 'ride';
-    this.audio.setMusic(false);
+    this.audio.setMusic('ride');
     this.menu.show(false);
     this.syncBanners();
     this.hud.show(true);
@@ -1324,7 +1333,8 @@ export class Game {
     }
     this.hud.setHype(this.fireT > 0 ? this.fireT / FIRE_T : this.hype, this.fireT > 0);
     const grindLive = ph.mode === 'grind' ? grindPts(ph.grindT) : 0;
-    this.hud.setCombo(this.combo.pts + grindLive, this.comboMult(this.combo.n + (grindLive ? 1 : 0)), this.combo.timer / COMBO_T);
+    const tierUp = this.hud.setCombo(this.combo.pts + grindLive, this.comboMult(this.combo.n + (grindLive ? 1 : 0)), this.combo.timer / COMBO_T);
+    if (tierUp) this.audio.comboTier(tierUp);
     this.hud.setSpeed(ph.speed, ph.boosting);
     if (ph.mode === 'air') this.hud.setLive(this.rider.tricks.liveName());
     this.audio.ride(ph.speed, ph.turnRate, grounded, ph.mode === 'grind', 1 - this.timeScale);
@@ -1474,7 +1484,9 @@ export class Game {
     // knapp verpasst: eigener Rekord und der nächste Platz heute
     const near = $('runNear');
     near.innerHTML = '';
-    if (!best && prevBest > 0 && total < prevBest && total > 0) this.nearLine(`<b>${fmt(prevBest - total)}</b> short of your best`);
+    // knapp am eigenen Rekord vorbei: groß und motivierend, aber nur wenn es wirklich knapp ist
+    if (!best && prevBest > 0 && total < prevBest && total > 0 && prevBest - total <= prevBest * 0.35) this.nearLine(`Only <b>${fmt(prevBest - total)}</b> to beat your best!`);
+    $('runRank').classList.add('hidden');
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
@@ -1484,13 +1496,8 @@ export class Game {
     this.lb.submit(total, r.t).then(async () => {
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
-      if (!this.endShown || !v.online || $('runNear').querySelector('span:not(.goal)')) return;
-      const above = v.rows.filter((x) => !x.me && x.score > total);
-      if (above.length === 0 && v.rows.length > 0) this.nearLine('<b>#1</b> today!');
-      else if (above.length < 10) this.nearLine(`<b>${fmt(above[above.length - 1].score - total)}</b> short of <b>#${above.length}</b> today`);
-      else if (above[9].score - total <= Math.max(1500, total * 0.25)) this.nearLine(`<b>${fmt(above[9].score - total)}</b> short of the top 10 today`);
-      // weit weg von den Top 10: lieber den eigenen Platz zeigen als einen entmutigenden Abstand
-      else if (v.me) this.nearLine(`You're <b>#${v.me.rank}</b> today. Ride again to climb!`);
+      if (!this.endShown || !v.online) return;
+      this.showRank(v);
     });
     $('runTitle').textContent = best ? 'New best!' : 'Finish!';
     $('runTitle').classList.toggle('best', best);
@@ -1525,6 +1532,23 @@ export class Game {
     el.className = 'goal';
     el.innerHTML = html;
     $('runNear').appendChild(el);
+  }
+
+  /** Platz in der Tages-Bestenliste, groß, mit dem Abstand zum nächsten Platz */
+  private showRank(v: LbView) {
+    const el = $('runRank');
+    const idx = v.rows.findIndex((x) => x.me);
+    const rank = idx >= 0 ? idx + 1 : v.me?.rank ?? 0;
+    const mine = idx >= 0 ? v.rows[idx].score : v.me?.score ?? 0;
+    if (!rank) return el.classList.add('hidden');
+    let sub: string;
+    if (rank === 1) sub = v.rows.length > 1 ? `<b>${fmt(mine - v.rows[1].score)}</b> ahead of #2` : 'Top of the hill!';
+    else if (rank <= 10) sub = `<b>${fmt(v.rows[rank - 2].score - mine + 1)}</b> to pass #${rank - 1}`;
+    else if (v.rows.length >= 10) sub = `<b>${fmt(v.rows[9].score - mine + 1)}</b> to reach the top 10`;
+    else sub = 'Ride again to climb!';
+    el.innerHTML = `<span class="rk-pos"><small>#</small>${rank}</span><span class="rk-txt"><em>${rank === 1 ? 'You lead today!' : 'Today'}</em><span>${sub}</span></span>`;
+    el.classList.toggle('first', rank === 1);
+    el.classList.remove('hidden');
   }
 
   private nearLine(html: string) {

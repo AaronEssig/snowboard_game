@@ -44,10 +44,12 @@ export class Hud {
   private lastSpeed = -1;
   private liveText = '';
   private comboOn = false;
+  private comboTier = 0;
+  private call: HTMLElement | null = null;
 
   show(on: boolean) {
     this.root.classList.toggle('hidden', !on);
-    if (!on) this.thumb(0, 0, 0, false);
+    if (!on) { this.thumb(0, 0, 0, false); this.setCombo(0, 1, 0); }
   }
 
   /** Punkte dieses Laufs; zählt sichtbar hoch */
@@ -66,13 +68,28 @@ export class Hud {
     el.classList.add(cls);
   }
 
-  setCombo(points: number, mult: number, timeLeft: number) {
+  /** Combo-Anzeige; gibt die neue Stufe zurück, wenn eine höhere erreicht wurde (für Sound) */
+  setCombo(points: number, mult: number, timeLeft: number): number {
     const on = points > 0;
     if (on !== this.comboOn) {
       this.comboOn = on;
       this.combo.classList.toggle('on', on);
+      // Start-Missionen machen Platz für die Combo-Anzeige
+      if (on && this.goalsTimer > 0) {
+        this.goalsTimer = 0;
+        this.goalsEl.classList.remove('on');
+      }
     }
-    if (!on) return;
+    // Stufen: je höher die Combo, desto bunter der Rand und größer die Anzeige
+    const tier = !on ? 0 : mult >= 3 ? 4 : mult >= 2.5 ? 3 : mult >= 1.9 ? 2 : mult >= 1.3 ? 1 : 0;
+    let up = 0;
+    if (tier !== this.comboTier) {
+      if (tier > this.comboTier && tier >= 2) { up = tier; this.comboCall(tier); }
+      this.comboTier = tier;
+      this.combo.dataset.tier = String(tier);
+      document.body.dataset.combo = String(tier);
+    }
+    if (!on) return up;
     const m = String(mult);
     if (this.comboMult.textContent !== m) {
       this.comboMult.textContent = m;
@@ -80,6 +97,18 @@ export class Hud {
     }
     this.comboPts.textContent = fmt(points);
     this.comboBar.style.transform = `scaleX(${Math.max(0, Math.min(1, timeLeft))})`;
+    return up;
+  }
+
+  /** großer Zuruf in der Mitte, wenn die Combo eine neue Stufe erreicht */
+  private comboCall(tier: number) {
+    this.call?.remove();
+    const el = document.createElement('div');
+    el.className = 'combo-call t' + tier;
+    el.textContent = ['', '', 'Nice combo!', 'Sick combo!', 'MAX COMBO!'][tier];
+    this.root.appendChild(el);
+    this.call = el;
+    setTimeout(() => el.remove(), 1100);
   }
 
   /** Combo gesichert: Betrag fliegt zu den Punkten */

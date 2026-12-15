@@ -12,6 +12,8 @@ export interface SaveData {
   best: number;
   totalTricks: number;
   muted: boolean;
+  /** Musik aus (Pause-Menü), Geräusche bleiben */
+  musicOff?: boolean;
   tutorial: number;
   /** geschaffte Lauf-Ziele insgesamt (bestimmt die Schwierigkeit neuer Ziele) */
   goalsDone: number;

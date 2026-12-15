@@ -1,8 +1,18 @@
 // Alle Geräusche live mit WebAudio: Fahrtwind, Kanten-Scharren, Landung, Grind, Kisten-Ticks.
-// Dazu Musik im Menü (eine Datei, in Schleife, blendet beim Losfahren aus).
-import musicUrl from './assets/menu-music.mp3?url';
+// Dazu Musik: Menü-Stück und leise Fahrmusik (je eine Datei in Schleife, weich überblendet).
+import menuUrl from './assets/menu-music.mp3?url';
+import rideUrl from './assets/ride-music.mp3?url';
 
 const MUSIC_VOL = 0.32;
+/** Fahrmusik bewusst leise: unter Wind, Landungen und Trick-Sounds */
+const RIDE_VOL = 0.16;
+
+type MusicMode = 'menu' | 'ride';
+interface Track {
+  el: HTMLAudioElement;
+  vol: number;
+  timer: number;
+}
 
 export class Audio {
   ctx: AudioContext | null = null;
@@ -17,15 +27,22 @@ export class Audio {
   private grindFilter!: BiquadFilterNode;
 
   // ---------------------------------------------------------------- Musik
-  private music: HTMLAudioElement | null = null;
-  private musicWant = false;
-  private musicVol = 0;
-  private musicTimer = 0;
+  // Zwei Stücke: Menü (wie bisher) und leise Fahrmusik. Beide erst beim Abspielen geladen.
+  private tracks: Record<MusicMode, Track | null> = { menu: null, ride: null };
+  private musicMode: MusicMode | null = null;
   private hidden = false;
+  private paused = false;
+  /** Spieler hat Musik im Pause-Menü ausgeschaltet (Geräusche bleiben) */
+  musicOff = false;
 
-  /** Menü-Musik an/aus (weich ein- und ausblenden) */
-  setMusic(on: boolean) {
-    this.musicWant = on;
+  /** Welche Musik laufen soll: 'menu', 'ride' oder null (weich ein- und ausblenden) */
+  setMusic(mode: MusicMode | null) {
+    this.musicMode = mode;
+    this.syncMusic();
+  }
+
+  setMusicOff(off: boolean) {
+    this.musicOff = off;
     this.syncMusic();
   }
 
@@ -36,36 +53,40 @@ export class Audio {
   }
 
   private syncMusic() {
-    const play = this.musicWant && !this.hidden && !!this.ctx;
-    if (play && !this.music) {
-      const el = new window.Audio(musicUrl);
-      el.loop = true;
-      el.preload = 'auto';
-      el.volume = 0;
-      this.music = el;
-    }
-    const el = this.music;
-    if (!el) return;
-    el.muted = this.silent;
-    const target = play ? MUSIC_VOL : 0;
-    if (play && el.paused) el.play().catch(() => {});
-    clearInterval(this.musicTimer);
-    this.musicTimer = window.setInterval(() => {
-      const step = target > this.musicVol ? 0.02 : -0.04;
-      this.musicVol = Math.max(0, Math.min(MUSIC_VOL, this.musicVol + step));
-      if ((step > 0 && this.musicVol >= target) || (step < 0 && this.musicVol <= target)) {
-        this.musicVol = target;
-        clearInterval(this.musicTimer);
-        if (target === 0) el.pause();
+    for (const mode of ['menu', 'ride'] as MusicMode[]) {
+      const play = this.musicMode === mode && !this.musicOff && !this.hidden && !!this.ctx;
+      let tr = this.tracks[mode];
+      if (play && !tr) {
+        const el = new window.Audio(mode === 'menu' ? menuUrl : rideUrl);
+        el.loop = true;
+        el.preload = 'auto';
+        el.volume = 0;
+        tr = this.tracks[mode] = { el, vol: 0, timer: 0 };
       }
-      el.volume = this.musicVol;
-    }, 50);
+      if (!tr) continue;
+      const t = tr;
+      t.el.muted = this.silent;
+      const max = mode === 'menu' ? MUSIC_VOL : RIDE_VOL;
+      const target = play ? (mode === 'ride' && this.paused ? max * 0.4 : max) : 0;
+      if (play && t.el.paused) t.el.play().catch(() => {});
+      clearInterval(t.timer);
+      t.timer = window.setInterval(() => {
+        const step = target > t.vol ? 0.015 : -0.04;
+        t.vol = Math.max(0, Math.min(max, t.vol + step));
+        if ((step > 0 && t.vol >= target) || (step < 0 && t.vol <= target)) {
+          t.vol = target;
+          clearInterval(t.timer);
+          if (target === 0) t.el.pause();
+        }
+        t.el.volume = t.vol;
+      }, 50);
+    }
   }
 
   unlock() {
     if (this.ctx) {
       if (this.ctx.state === 'suspended') this.ctx.resume();
-      if (this.musicWant && this.music?.paused) this.syncMusic();
+      if (this.musicMode) this.syncMusic();
       return;
     }
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -110,7 +131,7 @@ export class Audio {
 
   private applyGain() {
     if (this.ctx) this.master.gain.setTargetAtTime(this.silent ? 0 : 0.75, this.ctx.currentTime, 0.05);
-    if (this.music) this.music.muted = this.silent;
+    for (const t of Object.values(this.tracks)) if (t) t.el.muted = this.silent;
   }
 
   setMuted(m: boolean) {
@@ -130,6 +151,8 @@ export class Audio {
 
   /** Pause: Fahrgeräusche aus (sie werden im nächsten Bild beim Weiterfahren wieder gesetzt). */
   setPaused(on: boolean) {
+    this.paused = on;
+    this.syncMusic();
     if (!this.ctx || !on) return;
     const t = this.ctx.currentTime;
     for (const g of [this.windGain, this.carveGain, this.grindGain]) g.gain.setTargetAtTime(0, t, 0.05);
@@ -237,6 +260,13 @@ export class Audio {
     const f = 523 * Math.pow(1.0595, Math.min(24, mult * 2));
     this.tone(f, 0.08, 'square', 0.045);
     this.tone(f * 1.5, 0.1, 'square', 0.035, undefined, 0.05);
+  }
+
+  /** Combo-Stufe erreicht: kurzer Aufwärts-Lauf, je Stufe höher und voller */
+  comboTier(tier: number) {
+    const root = [0, 0, 523, 587, 659][tier] || 523;
+    [1, 1.26, 1.5, 2].forEach((m, i) => this.tone(root * m, 0.14, 'square', 0.04 + tier * 0.006, root * m * 1.01, i * 0.04));
+    if (tier >= 4) this.hiss(0.5, 0.16, 500, 0, 'bandpass', 3000);
   }
 
   /** Zähler auf dem Ergebnis-Bildschirm */
