@@ -42,7 +42,7 @@ const HYPE_FILL = 7000;
 const FIRE_T = 8;
 const FIRE_MULT = 1.5;
 const FIRE_TRAIL = [0xffd21f, 0xff8a1f, 0xff3d2e];
-/** Gratis-Kiste per Werbe-Video höchstens alle 4 Minuten */
+/** Gratis-Kiste per Werbe-Video höchstens alle 10 Minuten */
 const FREE_CRATE_GAP = 10 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
@@ -112,6 +112,8 @@ export class Game {
   private chain = 0;
   /** Countdown bis zum automatischen "Ride again" (Sekunden), < 0 = aus */
   private autoT = -1;
+  /** Spieler hat in diesem Lauf selbst etwas getan (gelenkt, gewischt, gesprungen): nur dann geht es von selbst weiter */
+  private acted = false;
   /** Sitzungslauf, nach dem zuletzt eine Video-Pause kam */
   private adAtRun = 0;
   /** Luft-Tutorial: Wartezeit im aktuellen Sprung und ignorierte Sprünge */
@@ -805,6 +807,7 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
+    this.acted = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
@@ -1295,7 +1298,9 @@ export class Game {
       this.input.air = ph.mode === 'air';
       // auf der Schanze zählen schnelle seitliche Wischer schon als Drehung (für den Absprung)
       this.input.ramp = ph.atKicker;
-      for (const s of this.input.takeSwipes()) this.handleSwipe(s);
+      const swipes = this.input.takeSwipes();
+      if (swipes.length || Math.abs(this.input.steer) >= 0.05) this.acted = true;
+      for (const s of swipes) this.handleSwipe(s);
       this.rider.tricks.holdGrab(this.input.grabHeld);
     }
     let steer = this.input.steer;
@@ -1636,9 +1641,11 @@ export class Game {
     const nextMult = 1 + streakBonus(this.chain + 1);
     again.textContent = `Ride again ×${nextMult.toFixed(1)}`;
     if (streakPts > 0) this.streakLine(`Streak <b>×${(1 + streak).toFixed(1)}</b> · +${fmt(streakPts)} flakes`);
-    this.autoT = AUTO_AGAIN;
+    // von selbst weiter nur, wenn in diesem Lauf wirklich jemand gefahren ist: ein offen gelassener Tab
+    // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
+    this.autoT = this.acted ? AUTO_AGAIN : -1;
     again.style.setProperty('--auto', '0');
-    again.classList.add('auto');
+    again.classList.toggle('auto', this.acted);
     $('runEnd').classList.remove('hidden');
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
