@@ -1313,6 +1313,21 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 #runAgainBtn { position: relative; isolation: isolate; }
 #runAgainBtn small { position: absolute; top: -11px; right: -8px; padding: 3px 9px 4px; border-radius: 999px; background: #fff; border: 3px solid var(--ink); font: 900 12px/1 var(--body); color: var(--pink); letter-spacing: 0.02em; text-transform: none; transform: rotate(4deg); white-space: nowrap; }
 #runAgainBtn.auto::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(255, 255, 255, 0.45) calc(var(--auto, 0) * 100%), transparent 0); z-index: -1; pointer-events: none; }
+/* Schmale, niedrige Fenster (unter 480 px breit, höchstens 520 px hoch, etwa 320×450 oder ein geteilter Bildschirm):
+   Die Rang-Zeile zeigt nur den Platz (mit Text schob sie die Karte über den rechten Rand), die Spalten dürfen schmaler
+   werden als ihr Inhalt, und die drei Knöpfe bekommen kleinere Beschriftungen, damit nichts aus seinem Knopf läuft. */
+@media (max-height: 520px) and (max-width: 479.95px) {
+  .e-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; padding-left: 12px; padding-right: 12px; }
+  .e-rank { padding: 5px; }
+  .e-rank .rk-txt { display: none; }
+  .e-btns { gap: 6px; }
+  .e-btns .b-sec { flex-basis: 62px; font-size: 16px; }
+  .e-btns .b-ad.big { flex-direction: column; justify-content: center; gap: 2px; padding: 0 6px; font-size: 13px; line-height: 1; }
+  .e-btns .b-ad.big svg { display: none; }
+  .e-btns .b-ad.big b { margin: 0; font-size: 17px; }
+  .e-btns .b-play { padding: 0 6px; font-size: 17px; }
+  #runAgainBtn small { right: -4px; padding: 2px 6px 3px; font-size: 10px; }
+}
 .e-near .streak { color: #e5531a; }
 .e-near .streak b { color: #e5531a; }
 /* Handy hochkant: unter der Leiste steht der Punktestand, Beschriftung nur kurz am Start */
