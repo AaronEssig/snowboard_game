@@ -535,22 +535,30 @@ export class Game {
   }
 
   async boot() {
-    await this.ads.init();
-    this.ads.loadingStart();
-    // Gerät laut Plattform (CrazyGames verlangt das statt einer Touch-Erkennung): Handy und Tablet = Finger und sparsame Grafik
-    const dev = this.ads.device;
-    if (dev) {
-      this.setTouch(dev !== 'desktop');
-      this.setGfx(dev !== 'desktop');
-    }
-    const user = await this.ads.userName();
-    this.user = user;
-    // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
-    const store = this.ads.data;
-    if (store) {
-      const s = linkCloud(this.save, store, user);
-      if (s) this.adoptSave(s);
-      this.persist();
+    // Bis der Spielstand mit dem Konto abgeglichen ist, nimmt das Menü nichts an: ein Kauf in dieser Zeit
+    // landete sonst im Stand dessen, der hier zuletzt gespielt hat (Play wartet ohnehin auf "ready")
+    $('menu').inert = true;
+    let user: string | null = null;
+    try {
+      await this.ads.init();
+      this.ads.loadingStart();
+      // Gerät laut Plattform (CrazyGames verlangt das statt einer Touch-Erkennung): Handy und Tablet = Finger und sparsame Grafik
+      const dev = this.ads.device;
+      if (dev) {
+        this.setTouch(dev !== 'desktop');
+        this.setGfx(dev !== 'desktop');
+      }
+      user = await this.ads.userName();
+      this.user = user;
+      // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
+      const store = this.ads.data;
+      if (store) {
+        const s = linkCloud(this.save, store, user);
+        if (s) this.adoptSave(s);
+        this.persist();
+      }
+    } finally {
+      $('menu').inert = false;
     }
     this.funnel = new Funnel(this.save.runs > 0);
     // CrazyGames-Name für die Bestenliste (Gäste: "Rider" + Ziffern)
@@ -634,8 +642,9 @@ export class Game {
     Object.assign(this.save, s);
     if (this.save.musicOff === undefined) this.save.musicOff = !!this.save.muted;
     refillMissions(this.save);
-    this.audio.musicOff = !!this.save.musicOff;
-    this.audio.muted = this.save.muted;
+    // (über die Setter: nach einer Anmeldung mitten im Spiel läuft der Ton schon)
+    this.audio.setMusicOff(!!this.save.musicOff);
+    this.audio.setMuted(this.save.muted);
     this.syncSound();
     $('ghostsBtn').setAttribute('aria-checked', String(!this.save.ghostsOff));
     // Welt und Streckenlänge hängen an der Zahl der Läufe

@@ -51,6 +51,8 @@ export interface SaveData {
   firstDay: string;
   /** Zähler: so oft wurde gespeichert. Bei gleichem Fortschritt gilt der Stand mit dem höheren Zähler als neuer */
   rev: number;
+  /** Kennung dieses Spielstands (zufällig, einmal vergeben): zwei Stände mit verschiedener Kennung stammen nicht voneinander ab */
+  sid: string;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -59,7 +61,7 @@ export const SCORE_VER = 3;
 /** ab diesem Tag (lokal) war die Wertung v3 sicher überall live: Spielstände, die später begonnen wurden, kennen nur sie */
 const V3_SINCE = '2026-12-14';
 
-let remote: ((json: string) => void) | null = null;
+let remote: ((json: string, d: SaveData) => void) | null = null;
 /** Speicher der Plattform und was dort zuletzt lag, als wir gelesen oder geschrieben haben */
 let cloudStore: CloudStore | null = null;
 let cloudSeen: string | null = null;
@@ -78,6 +80,9 @@ let loadedFrom = SAVE_KEY;
 /** wer hier zuletzt gespielt hat (Kontoname, leer = Gast); fehlt = der Stand wurde noch nie mit der Plattform abgeglichen */
 const LINKED_KEY = 'shred-park-linked' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 
+/** noch nie gefahren und nichts verdient: so ein Stand entsteht schon beim ersten Öffnen und zählt wie "kein Stand" */
+const blank = (s: SaveData) => !s.runs && !s.xp && !s.points;
+
 /** Welcher Stand ist weiter? > 0: a. XP und Läufe sinken nie; bei Gleichstand zählt, was zuletzt gespeichert wurde */
 export function ahead(a: SaveData, b: SaveData) {
   return a.xp - b.xp || a.runs - b.runs || a.rev - b.rev;
@@ -91,8 +96,11 @@ export function ahead(a: SaveData, b: SaveData) {
  * Regeln (kein Stand geht verloren, kein Konto bekommt den Stand eines anderen):
  * - Jeder hat seinen eigenen lokalen Stand: Gäste unter SAVE_KEY, ein Konto unter SAVE_KEY@Name.
  *   Es gewinnt der weitere aus lokalem Stand und Plattform (anderes Gerät, oder die Plattform kam nicht mehr zum Speichern).
- * - Erstes Mal mit einem Konto auf diesem Gerät: Hat das Konto noch nichts, zieht der Gast-Stand ins Konto um
- *   (so macht es auch das SDK). Ein Stand von vor 6.2 (da gab es nur das Gerät) wird einmalig auch mit einem
+ *   Ausnahme: Der Stand eines Kontos auf dem Gerät und der bei der Plattform haben verschiedene Kennungen (sid), stammen
+ *   also nicht voneinander ab. Das passiert, wenn die Plattform beim ersten Anmelden hier nichts lieferte (Zeitüberschreitung)
+ *   und der Gast-Stand zum Konto-Stand wurde. Dann gilt die Plattform, wie bei jeder Anmeldung; der Gast-Stand bleibt liegen.
+ * - Erstes Mal mit einem Konto auf diesem Gerät: Hat das Konto noch nichts (oder nur einen leeren Stand, mit dem
+ *   nie gefahren wurde), zieht der Gast-Stand ins Konto um (so macht es auch das SDK). Ein Stand von vor 6.2 (da gab es nur das Gerät) wird einmalig auch mit einem
  *   vorhandenen Konto-Stand verglichen; der weitere gewinnt. Der Stand unter SAVE_KEY bleibt dabei liegen.
  */
 export function linkCloud(cur: SaveData, store: CloudStore, user: string | null): SaveData | null {
@@ -113,31 +121,49 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   const read = (k: string) => {
     if (k === loadedFrom) return cur;
     const json = localStorage.getItem(k);
-    return json ? parseSave(json) : null;
+    return json ? withSid(parseSave(json)) : null;
   };
   let local: SaveData | null = key === loadedFrom ? cur : null;
+  // der eigene Stand dieses Kontos auf dem Gerät (nicht der übernommene Gast-Stand)
+  let own = user ? local : null;
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
-    if (!local && user && (!cloud || legacy || ours)) local = read(SAVE_KEY);
+    own = user ? local : null;
+    if (!local && user && (!cloud || blank(cloud) || legacy || ours)) local = read(SAVE_KEY);
     localStorage.setItem(LINKED_KEY, user ?? '');
   } catch {
     /* privater Modus: dann gibt es nur den Stand der Plattform */
   }
   localKey = key;
-  remote = (json) => {
+  remote = (json, d) => {
     try {
       // Meldet sich jemand mitten im Spiel an, tauscht die Plattform ihren Speicher gegen den des Kontos aus.
       // Liegt dort nicht mehr, was wir zuletzt gesehen haben: nicht überschreiben, erst neu abgleichen (cloudMoved).
       if (peek(store) !== cloudSeen) return;
+    } catch {
+      // Speicher der Plattform nicht mehr lesbar: lokal läuft es weiter
+      remote = null;
+      return;
+    }
+    // Ein leerer Stand legt im Konto nichts an: sonst gälte das Konto als bespielt, und der Gast-Stand
+    // eines anderen Geräts zöge dort nicht mehr ein.
+    if (cloudSeen === null && blank(d)) return;
+    try {
       store.setItem(SAVE_KEY, json);
       cloudSeen = json;
     } catch {
-      // Plattform nimmt nichts mehr an: lokal läuft es weiter
-      remote = null;
+      // Schreiben schlug fehl (etwa: Browser-Speicher voll; die Plattform kann den Stand trotzdem bekommen haben).
+      // Merken, was jetzt dort liegt, und beim nächsten Speichern wieder versuchen.
+      try {
+        cloudSeen = peek(store);
+      } catch {
+        remote = null;
+      }
     }
   };
-  const best = local && cloud ? (ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
+  const foreign = !!own && !!cloud && !!own.sid && !!cloud.sid && own.sid !== cloud.sid;
+  const best = local && cloud ? (foreign || ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
   return best === cur ? null : best;
@@ -193,7 +219,10 @@ export const DEFAULT_SAVE: SaveData = {
   todayRuns: 0,
   firstDay: '',
   rev: 0,
+  sid: '',
 };
+
+const newSid = () => Math.random().toString(36).slice(2, 12);
 
 export function load(): SaveData {
   try {
@@ -202,12 +231,18 @@ export function load(): SaveData {
     const mine = last ? localStorage.getItem(keyFor(last)) : null;
     if (mine) {
       loadedFrom = localKey = keyFor(last);
-      return parseSave(mine);
+      return withSid(parseSave(mine));
     }
-    return parseSave(localStorage.getItem(SAVE_KEY));
+    return withSid(parseSave(localStorage.getItem(SAVE_KEY)));
   } catch {
     return structuredClone(DEFAULT_SAVE);
   }
+}
+
+/** Stände von vor 6.2 haben noch keine Kennung: beim Laden vom Gerät bekommen sie eine */
+function withSid(s: SaveData) {
+  if (!s.sid) s.sid = newSid();
+  return s;
 }
 
 export function parseSave(raw: string | null): SaveData {
@@ -218,6 +253,7 @@ export function parseSave(raw: string | null): SaveData {
       out.firstDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       // neuer Spielstand: seine Bestwerte entstehen schon mit der aktuellen Wertung
       out.scoreVer = SCORE_VER;
+      out.sid = newSid();
       return out;
     }
     const d = JSON.parse(raw);
@@ -251,5 +287,5 @@ export function save(d: SaveData) {
   } catch {
     // privater Modus o. ä.: einfach weiterspielen
   }
-  remote?.(json);
+  remote?.(json, d);
 }
