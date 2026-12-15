@@ -922,7 +922,8 @@ export class Game {
   }
 
   setPaused(on: boolean) {
-    if (on === this.paused || (on && (this.state !== 'ride' || this.finished))) return;
+    // am Start-Tor (Erststart) gibt es nichts zu pausieren: sonst bliebe "Drop in!" über Menü oder Neustart stehen
+    if (on === this.paused || (on && (this.state !== 'ride' || this.finished || this.introHold))) return;
     if (on) Hud.fillGoals($('pauseGoals'), this.goals.list);
     this.paused = on;
     $('pause').classList.toggle('hidden', !on);
