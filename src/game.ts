@@ -881,6 +881,8 @@ export class Game {
     el.dataset.h = html;
     el.innerHTML = html;
     el.disabled = !ready;
+    // flache Fenster haben nur Platz für eine Zeile: dort zeigt die Zeile entweder den Bonus oder die neue Strecke
+    el.parentElement!.classList.toggle('claim', ready);
   }
 
   /**
