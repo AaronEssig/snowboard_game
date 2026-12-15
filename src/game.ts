@@ -153,7 +153,7 @@ export class Game {
     this.course = new Course(this.newSeed(), courseLength(this.save.runs, this.save.runLen));
     this.view = new WorldView(this.course, this.scene);
     this.sky = buildSky(this.scene);
-    this.applyPalette(0);
+    this.applyPalette((this.save.runs || 0) % PALETTES.length);
     this.rider = new Rider(this.course, this.scene);
     this.camRig = new CamRig(this.course);
     this.scene.add(this.camRig.cam);
@@ -366,6 +366,7 @@ export class Game {
     const p = PALETTES[i];
     this.palette = i;
     this.sky.setPalette(p);
+    this.view.setTheme(p);
     this.hemi.color.setHex(p.hemiSky);
     this.hemi.groundColor.setHex(p.hemiGround);
     this.hemi.intensity = p.hemiI;
@@ -726,6 +727,7 @@ export class Game {
     this.rider.phys.frozen = false;
     this.camRig.snap();
     if (!hold) this.dropIn();
+    this.hud.worldCall(PALETTES[this.palette].name);
     // neuer Lauf: Statistik und drei Ziele
     this.run = { pts: 0, goalPts: 0, bestTrick: '', bestTrickPts: 0, bestCombo: 0, topSpeed: 0, bails: 0, t: 0, flakes: 0, tricks: 0 };
     this.combo = { pts: 0, n: 0, timer: 0, names: new Map<string, number>() };
@@ -792,8 +794,8 @@ export class Game {
     this.endShown = false;
     this.syncBanners();
     setTimeout(() => {
-      // jeder Lauf mit neuer Licht-Stimmung
-      this.applyPalette((this.palette + 1 + Math.floor(Math.random() * (PALETTES.length - 1))) % PALETTES.length);
+      // jeder Lauf in der nächsten Welt
+      this.applyPalette((this.palette + 1) % PALETTES.length);
       this.rebuildCourse();
       refillMissions(this.save);
       this.persist();

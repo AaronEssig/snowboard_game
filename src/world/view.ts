@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Course, Section, Rail, HALF_W, ModuleKind, LIFT_U } from './course';
 import { Feature, SNOW } from './features';
+import { Palette, PALETTES } from './sky';
 import { paint, merge, place, vcMat } from '../util/build';
 
 const CH = 40; // Länge eines Gelände-Stücks
@@ -267,6 +268,14 @@ export class WorldView {
   }
 
   /** Neuer Lauf: alles verwerfen. */
+  /** Welt-Look eines Laufs: Schnee-Tönung und Baumart */
+  setTheme(p: Palette) {
+    this.terrainMat.color.setHex(p.snowTint);
+    this.featMat.color.setHex(p.snowTint);
+    hubMat.color.setHex(p.snowTint);
+    this.trees.geometry = pineGeo(p);
+  }
+
   reset(course: Course) {
     this.course = course;
     for (const m of this.chunks.values()) this.disposeMesh(m);
@@ -936,18 +945,24 @@ function flakeGeo(): THREE.BufferGeometry {
   return g;
 }
 
-function pineGeo(): THREE.BufferGeometry {
+const pineCache = new Map<string, THREE.BufferGeometry>();
+function pineGeo(p: Palette = PALETTES[0]): THREE.BufferGeometry {
+  const key = [p.trunk, ...p.cones, p.cap].join();
+  const hit = pineCache.get(key);
+  if (hit) return hit;
   const parts = [
-    paint(place(new THREE.CylinderGeometry(0.2, 0.28, 1.4, 5), 0, 0.7, 0), 0x6b4a2f),
-    paint(place(new THREE.ConeGeometry(1.9, 2.6, 7), 0, 2.3, 0), 0x1f7a52),
-    paint(place(new THREE.ConeGeometry(1.5, 2.2, 7), 0, 3.6, 0, 0, 0.4, 0), 0x248a5c),
-    paint(place(new THREE.ConeGeometry(1.0, 1.8, 7), 0, 4.8, 0, 0, 0.9, 0), 0x2a9a66),
+    paint(place(new THREE.CylinderGeometry(0.2, 0.28, 1.4, 5), 0, 0.7, 0), p.trunk),
+    paint(place(new THREE.ConeGeometry(1.9, 2.6, 7), 0, 2.3, 0), p.cones[0]),
+    paint(place(new THREE.ConeGeometry(1.5, 2.2, 7), 0, 3.6, 0, 0, 0.4, 0), p.cones[1]),
+    paint(place(new THREE.ConeGeometry(1.0, 1.8, 7), 0, 4.8, 0, 0, 0.9, 0), p.cones[2]),
     // Schnee auf den Ästen
-    paint(place(new THREE.ConeGeometry(1.25, 0.7, 7), 0, 3.25, 0, 0, 0.2, 0), 0xf4f8fc),
-    paint(place(new THREE.ConeGeometry(0.85, 0.6, 7), 0, 4.45, 0, 0, 0.7, 0), 0xf4f8fc),
-    paint(place(new THREE.ConeGeometry(0.45, 0.55, 7), 0, 5.5, 0, 0, 1.1, 0), 0xf4f8fc),
+    paint(place(new THREE.ConeGeometry(1.25, 0.7, 7), 0, 3.25, 0, 0, 0.2, 0), p.cap),
+    paint(place(new THREE.ConeGeometry(0.85, 0.6, 7), 0, 4.45, 0, 0, 0.7, 0), p.cap),
+    paint(place(new THREE.ConeGeometry(0.45, 0.55, 7), 0, 5.5, 0, 0, 1.1, 0), p.cap),
   ];
-  return merge(parts);
+  const g = merge(parts);
+  pineCache.set(key, g);
+  return g;
 }
 
 const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });

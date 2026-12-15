@@ -1169,3 +1169,9 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 @media (max-width: 700px) { .combo-call { font-size: 40px; -webkit-text-stroke-width: 7px; top: 34%; } .combo-call.t4 { font-size: 48px; } }
 @media (max-height: 520px) { .combo-call { font-size: 40px; top: 36%; } .combo-call.t4 { font-size: 48px; } }
 @media (prefers-reduced-motion: reduce) { .h-combo[data-tier="4"], body[data-combo="4"] #hud::after { animation: none; } .combo-call { animation-duration: 0.01s; animation-delay: 0s; opacity: 0; } }
+
+/* Welt-Name beim Start eines Laufs */
+.world-call { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); font: 400 30px/1 var(--display); color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 var(--ink); white-space: nowrap; pointer-events: none; animation: world-in 2.6s ease forwards; z-index: 3; }
+@keyframes world-in { 0% { opacity: 0; transform: translate(-50%, 10px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -8px); } }
+@media (max-width: 700px) { .world-call { font-size: 24px; -webkit-text-stroke-width: 5px; top: 38%; } }
+@media (prefers-reduced-motion: reduce) { .world-call { animation: none; opacity: 0; } }

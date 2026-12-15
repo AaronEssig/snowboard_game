@@ -111,6 +111,16 @@ export class Hud {
     setTimeout(() => el.remove(), 1100);
   }
 
+  /** Name der Welt kurz oben einblenden, wenn ein Lauf losgeht */
+  worldCall(name: string) {
+    this.root.querySelector('.world-call')?.remove();
+    const el = document.createElement('div');
+    el.className = 'world-call';
+    el.textContent = name;
+    this.root.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
   /** Combo gesichert: Betrag fliegt zu den Punkten */
   bank(gain: number) {
     const el = document.createElement('div');
