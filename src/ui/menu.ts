@@ -7,6 +7,12 @@ import { levelOf, levelReward, rewardText, missionText, missionReward, missionPr
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+/** Leiste oben: ab einer Million kurz (1.35M, abgerundet), sonst schiebt die Zahl auf schmalen Handys den Ton-Knopf aus dem Bild */
+const short = (n: number) => {
+  if (n < 1e6) return fmt(n);
+  const d = n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2;
+  return `${Math.floor(n / 10 ** (6 - d)) / 10 ** d}M`;
+};
 const rar = (r: Rarity) => RARITIES[rarityIndex(r)];
 const FLAKE = '<svg class="flake-inline" aria-hidden="true"><use href="#i-flake"/></svg>';
 const KIND_NAME: Record<Skin['kind'], string> = { board: 'board', outfit: 'outfit', trail: 'trail' };
@@ -236,8 +242,8 @@ export class Menu {
 
   refresh() {
     const s = this.h.save;
-    $('menuPts').textContent = fmt(s.points);
-    $('menuBest').textContent = fmt(s.bestRun);
+    $('menuPts').textContent = short(s.points);
+    $('menuBest').textContent = short(s.bestRun);
     $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
     $('panelPts').textContent = fmt(s.points);
     const lv = levelOf(s.xp);
