@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
+import { Kicker } from './world/features';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
@@ -126,6 +127,10 @@ export class Game {
   /** Luft-Tutorial: Wartezeit im aktuellen Sprung und ignorierte Sprünge */
   private tutWait = 0;
   private tutSkips = 0;
+  /** Sprünge, bei denen noch gar nichts gedrückt war: die zählen (zweimal) nicht als verpasst */
+  private tutIdle = 0;
+  /** Lauf-Ziele wurden in diesem Lauf schon eingeblendet (im allerersten Lauf erst nach der ersten Combo) */
+  private goalsShown = true;
   private fading = false;
   private grindPts = 0;
   private popReq = false;
@@ -552,12 +557,15 @@ export class Game {
     const el = $('introTap');
     this.startRide(true);
     el.classList.remove('hidden');
+    // am Tor gibt es nichts zu pausieren
+    $('pauseBtn').classList.add('hidden');
     const go = (e: Event) => {
       if (e instanceof KeyboardEvent && (e.key === 'Escape' || e.key === 'Tab' || e.key === 'p' || e.key === 'P')) return;
       if (this.paused) return;
       window.removeEventListener('pointerdown', go, true);
       window.removeEventListener('keydown', go, true);
       el.classList.add('hidden');
+      $('pauseBtn').classList.remove('hidden');
       this.audio.unlock();
       this.introHold = false;
       this.dropIn();
@@ -759,19 +767,22 @@ export class Game {
   }
 
   /**
-   * Hat die heutige Strecke bis zum Ziel eine Halfpipe und einen XXL-Kicker? Die Strecke entsteht stückweise
-   * beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel durchrechnen (nur die Anordnung).
+   * Hat die heutige Strecke bis zum Ziel eine Halfpipe und einen XXL-Kicker, und wo steht der Einstiegs-Kicker?
+   * Die Strecke entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel
+   * durchrechnen (nur die Anordnung).
    */
-  private courseCaps(): CourseCaps {
+  private courseCaps() {
     const c = this.course;
     if (this.caps && this.caps.seed === c.seed && this.caps.finish === c.finish) return this.caps;
     const probe = new Course(c.seed, c.finish);
     probe.ensure(c.finish);
     const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
-    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL') };
+    // der mittlere Kicker gleich nach dem Start: das erste Element der Strecke
+    const first = probe.sections[0].features[0];
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), entry: first instanceof Kicker ? first.uc : 0 };
     return this.caps;
   }
-  private caps: (CourseCaps & { seed: number; finish: number }) | null = null;
+  private caps: (CourseCaps & { seed: number; finish: number; entry: number }) | null = null;
 
   private rebuildCourse() {
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
@@ -883,7 +894,9 @@ export class Game {
 
   private placeAtStart() {
     this.rider.phys.setCourse(this.course);
-    this.rider.phys.placeAt(0, -12, 0);
+    // allererster Lauf: genau vor dem Einstiegs-Kicker starten, damit der erste Sprung (und das Trick-Tutorial)
+    // nach wenigen Sekunden sicher kommt, auch wenn noch niemand lenkt
+    this.rider.phys.placeAt(this.save.runs === 0 ? this.courseCaps().entry : 0, -12, 0);
     this.rider.phys.frozen = true;
     this.rider.update(0.016, { steer: 0, pop: false, brake: false }, 'menu');
     this.camRig.setCourse(this.course);
@@ -928,7 +941,9 @@ export class Game {
     this.hud.setScore(0, false, true);
     this.hud.setProgress(0);
     this.hud.setLive('');
-    this.hud.showGoals(this.goals.list);
+    // allererster Lauf: erst lenken, dann der erste Trick; die Ziele kommen nach der ersten Combo
+    this.goalsShown = this.save.runs > 0;
+    if (this.goalsShown) this.hud.showGoals(this.goals.list);
   }
 
   /** Drop-in: gleich mit Schwung los */
@@ -940,7 +955,8 @@ export class Game {
     this.ads.gameplay(true);
     if (!this.tut.steer && this.save.runs < 2) {
       this.tut.steer = true;
-      this.hud.showHint(this.isTouch ? 'Drag anywhere to steer' : '<kbd>←</kbd><kbd>→</kbd> steer &nbsp; in the air: <kbd>←</kbd><kbd>→</kbd> spin <kbd>↑</kbd> flip <kbd>↓</kbd> grab', 5);
+      // nur das Lenken: die Tricks zeigt gleich das Luft-Tutorial am ersten Kicker
+      this.hud.showHint(this.isTouch ? 'Drag left or right to steer' : '<kbd>←</kbd> <kbd>→</kbd> steer', 3.5);
     } else if (isGolden(this.save.runs + 1)) {
       this.hud.showHint('<b>Golden run!</b> Double flakes this run', 3.5);
       document.body.classList.add('golden');
@@ -1186,6 +1202,8 @@ export class Game {
   /** Wischer kam nicht: weiterfahren; nach zwei verpassten Sprüngen nur noch ein kurzer Hinweis */
   private tutSkip() {
     this.tutEnd();
+    // wer noch gar nichts gedrückt hat, schaut erst zu: zwei solche Sprünge zählen nicht als verpasst
+    if (!this.acted && ++this.tutIdle <= 2) return;
     if (++this.tutSkips < 2) return;
     this.save.tutAir = 7;
     this.persist();
@@ -1287,7 +1305,7 @@ export class Game {
     if (mult >= 2) this.audio.kick(mult);
     this.hud.trick(o.sketchy ? 'Sketchy ' + name : name, `+${fmt(pts)}`, { perfect: o.perfect, big: o.big, sketchy: o.sketchy, small: o.small, mult, repeat, fire });
     // Tipp nach dem ersten Trick: auch auf flachem Schnee springen
-    if (!this.tut.ollie && this.save.runs < 3 && this.run.tricks === 2) {
+    if (!this.tut.ollie && this.save.runs < 3 && this.run.tricks >= 2 && this.run.t > 12 && !this.tutSlow) {
       this.tut.ollie = true;
       this.hud.showHint(this.isTouch ? 'Swipe up to jump anywhere. Land different tricks back to back for a big combo!' : '<kbd>↑</kbd> jumps anywhere. Land different tricks back to back for a big combo!', 4.5);
     }
@@ -1371,6 +1389,10 @@ export class Game {
     this.combo.n = 0;
     this.combo.names.clear();
     this.hud.bank(gain);
+    if (!this.goalsShown && this.state === 'ride' && !this.finished) {
+      this.goalsShown = true;
+      this.hud.showGoals(this.goals.list);
+    }
     if (this.fireT <= 0 && !this.finished) this.addHype(gain / HYPE_FILL);
     this.hud.setScore(this.run.pts + this.run.goalPts);
     this.audio.bank(gain);
