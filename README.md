@@ -21,7 +21,7 @@ Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt
 `src/ads.ts` nutzt das CrazyGames SDK v3, wenn es geladen ist:
 
 - Video zwischen zwei Läufen (Midgame) nur, wenn der Spieler selbst „Ride again“ drückt (nie beim automatischen Weiterfahren), frühestens ab Lauf 6 und höchstens jeden zweiten Lauf
-- Solange eine Werbung angefragt ist oder läuft, ist das Spiel gesperrt und stumm; kommt keine Antwort, geht es nach 15 Sekunden von selbst weiter
+- Solange eine Werbung angefragt ist oder läuft, ist das Spiel gesperrt, und während sie läuft, ist es stumm; kommt keine Antwort, geht es nach 15 Sekunden von selbst weiter (startet das Video danach doch noch, hält die Fahrt an und die Belohnung wird nachgereicht)
 - Belohnungs-Videos: „Double it“ auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 10 Minuten)
 - Banner nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt
 - `gameplayStart`/`gameplayStop` bei Fahrt, Pause und Ziel; Ton aus während der Werbung
@@ -41,7 +41,7 @@ Im Startmenü steht eine Top 10 mit den Reitern Today, Week und All time (UTC, W
 
 ## Speichern
 
-Der Spielstand liegt als ein JSON-Eintrag unter `shred-park-v1` (`src/save.ts`). Auf CrazyGames speichert das Spiel über das Data-Modul des SDK: Gäste auf dem Gerät, angemeldete Spieler in ihrem CrazyGames-Konto (auf jedem Gerät derselbe Stand). Meldet sich ein Gast mitten im Spiel an, übernimmt das Spiel den Stand des Kontos; ist das Konto leer, wandert der Gast-Fortschritt hinein. Im Developer Portal muss **Progress Save** dafür auf „Data Module“ stehen. Ohne SDK bleibt es beim Speicher des Browsers. Neue Felder im Spielstand brauchen einen sicheren Vorgabewert in `DEFAULT_SAVE`; der Schlüssel `shred-park-v1` darf nie umbenannt werden.
+Der Spielstand liegt als ein JSON-Eintrag unter `shred-park-v1` (`src/save.ts`). Auf CrazyGames speichert das Spiel über das Data-Modul des SDK: Gäste auf dem Gerät, angemeldete Spieler in ihrem CrazyGames-Konto (auf jedem Gerät derselbe Stand). Meldet sich ein Gast mitten im Spiel an, übernimmt das Spiel den Stand des Kontos; ist das Konto leer, wandert der Gast-Fortschritt hinein. Im Developer Portal muss **Progress Save** dafür auf „Data Module“ stehen. Ohne SDK bleibt es beim Speicher des Browsers. Auf dem Gerät hat jedes Konto seine eigene Kopie (`shred-park-v1@Name`), der Gast-Stand bleibt unter `shred-park-v1` liegen. Jeder Spielstand trägt eine Kennung (`sid`): Haben die Kopie eines Kontos auf dem Gerät und der Stand bei der Plattform verschiedene Kennungen, gilt die Plattform; sonst gewinnt der weitere. Ein Stand, mit dem nie gefahren wurde, legt im Konto nichts an. Eine Fassung vor 6.2 kennt die Konto-Kopien nicht, darum nach 6.2 nicht mehr zurückgehen. Neue Felder im Spielstand brauchen einen sicheren Vorgabewert in `DEFAULT_SAVE`; der Schlüssel `shred-park-v1` darf nie umbenannt werden.
 
 ## Entwickeln
 

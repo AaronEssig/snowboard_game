@@ -46,3 +46,5 @@ npm run build:crazygames
 ```
 
 Das Ergebnis liegt in `dist-crazygames/`. Für das ZIP den **Inhalt** dieses Ordners zippen (nicht den Ordner selbst), sodass `index.html` ganz oben im ZIP liegt.
+
+**Ab 6.2 nicht mehr auf eine ältere Fassung zurückgehen.** Angemeldete Spieler speichern seit 6.2 im Konto und auf dem Gerät unter ihrem Kontonamen (`shred-park-v1@Name`). Eine Fassung vor 6.2 kennt beides nicht: Sie zeigte diesen Spielern ihren Stand von vor 6.2, und was sie dort erspielen, übernimmt eine spätere 6.2 nicht. Fehler deshalb immer mit einer neuen Fassung (6.2.1 …) beheben. Gäste sind in beide Richtungen verträglich.
