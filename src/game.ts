@@ -5,7 +5,7 @@ import { Course, HALF_W } from './world/course';
 import { Kicker } from './world/features';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
+import { RunGoals, Goal, goalTier, CourseCaps, AIR_OF } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -924,9 +924,9 @@ export class Game {
   }
 
   /**
-   * Hat die heutige Strecke bis zum Ziel eine Halfpipe und einen XXL-Kicker, und wo steht der Einstiegs-Kicker?
-   * Die Strecke entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel
-   * durchrechnen (nur die Anordnung).
+   * Was bietet die heutige Strecke bis zum Ziel (Halfpipe, XXL-Kicker, längstes Rail, größter Kicker), und wo steht
+   * der Einstiegs-Kicker? Die Strecke entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke
+   * bis zum Ziel durchrechnen (nur die Anordnung).
    */
   private courseCaps() {
     const c = this.course;
@@ -936,7 +936,10 @@ export class Game {
     const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
     // der mittlere Kicker gleich nach dem Start: das erste Element der Strecke
     const first = probe.sections[0].features[0];
-    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), entry: first instanceof Kicker ? first.uc : 0 };
+    // Lauf-Ziele für Grind-Länge und Flugzeit richten sich nach dem längsten Rail und dem größten Kicker vor dem Ziel
+    const rail = Math.max(0, ...probe.sections.flatMap((s) => s.rails).filter((r) => r.pts[0].z + r.total < c.finish).map((r) => r.total));
+    const air = Math.max(0, ...probe.sections.flatMap((s) => s.features).map((f) => (f instanceof Kicker && !f.mini && f.s1 < c.finish ? AIR_OF[f.size] ?? 0 : 0)));
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), rail, air, entry: first instanceof Kicker ? first.uc : 0 };
     return this.caps;
   }
   private caps: (CourseCaps & { seed: number; finish: number; entry: number }) | null = null;
@@ -1218,7 +1221,7 @@ export class Game {
       const r = this.rider.phys;
       const name = this.rider.phys.rail?.name ?? this.lastRailName;
       const pts = grindPts(r.grindT);
-      this.goals.grind(r.grindT);
+      this.goals.grind(r.grindLen);
       this.hud.refreshGoals(this.goals.list);
       if (this.state === 'ride' && !this.finished) this.mission('grinds');
       this.addTrick(name, pts, { small: true });

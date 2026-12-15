@@ -27,14 +27,18 @@ const REWARD = [300, 450, 650, 900, 1200];
 /** Stufe 0..4 aus der Zahl der bisher geschafften Ziele. */
 export const goalTier = (done: number) => Math.min(4, Math.floor(done / 5));
 
-function make(kind: GoalKind, t: number, kmh = 0): Goal {
+function make(kind: GoalKind, t: number, caps: CourseCaps): Goal {
   const pick = (a: number[]) => a[t];
+  const kmh = caps.kmh ?? 0;
   let target = 0, text = '', w = 1;
   switch (kind) {
     case 'spin': target = pick([360, 540, 720, 900, 1080]); text = `Land a ${target}`; w = 1.1; break;
-    case 'air': target = pick([1.4, 1.7, 2.0, 2.3, 2.6]); text = `Get ${target.toFixed(1)} s of air in one jump`; break;
+    // nie mehr, als der größte Kicker der heutigen Strecke sicher hergibt (siehe AIR_OF)
+    case 'air': target = Math.min(pick([1.3, 1.5, 1.7, 1.9, 2.2]), caps.air ?? 9); text = `Get ${target.toFixed(1)} s of air in one jump`; break;
     case 'grinds': target = pick([2, 3, 4, 5, 6]); text = `Grind ${target} rails or boxes`; break;
-    case 'grindT': target = pick([1.0, 1.3, 1.6, 1.9, 2.2]); text = `Grind ${target.toFixed(1)} s in one go`; break;
+    // in Metern statt Sekunden: wie lange ein Grind dauert, hängt am Tempo, und bremsen kann man nicht. Die alten Ziele
+    // (1,0 bis 2,2 s) waren selbst auf der längsten Box (23 m) nur mit dem Leih-Board und nur auf Stufe 0 zu schaffen.
+    case 'grindT': target = Math.min(pick([8, 10, 12, 14, 16]), railCap(caps)); text = `Grind ${target} m in one go`; break;
     case 'pipeAirs': target = pick([2, 3, 4, 5, 6]); text = `Boost ${target} airs out of a halfpipe`; break;
     case 'xxl': target = 1; text = 'Stomp the XXL kicker'; w = 1.3; break;
     case 'clean': target = pick([1, 2, 3, 4, 5]); text = target === 1 ? 'Land a clean trick' : `Land ${target} clean tricks`; break;
@@ -55,7 +59,23 @@ export interface CourseCaps {
   xxl: boolean;
   /** Grundtempo des Boards in km/h (Tempo-Ziele liegen darüber) */
   kmh?: number;
+  /** längstes Rail bis zum Ziel in m (das Grind-Ziel bleibt darunter) */
+  rail?: number;
+  /** Flugzeit in s, die der größte Kicker bis zum Ziel sicher hergibt (das Flugzeit-Ziel bleibt darunter) */
+  air?: number;
 }
+
+/**
+ * Flugzeit je Kicker-Größe, die mit jedem Board und bei jeder Anfahrt mindestens herauskommt (gemessen über die
+ * Strecken von 60 Tagen: S ab 1,10 s, M ab 1,32, L ab 1,58, XL ab 1,98, XXL ab 2,23). Ändern sich die Kicker, neu messen.
+ */
+export const AIR_OF: Record<string, number> = { S: 1.1, M: 1.3, L: 1.5, XL: 1.9, XXL: 2.2 };
+
+/**
+ * Längster Grind in m, den die Strecke sicher hergibt: das längste Rail abzüglich 7 m. An einzelnen Tagen kommt man auf
+ * die lange Box (23 m) nicht gerade zu; dann reicht das nächstkürzere Rail (gemessen über 60 Tage: immer mindestens 16,6 m).
+ */
+const railCap = (caps: CourseCaps) => (caps.rail === undefined ? 99 : Math.floor(caps.rail - 7));
 
 export class RunGoals {
   list: Goal[] = [];
@@ -65,6 +85,8 @@ export class RunGoals {
   constructor(tier: number, rand: () => number, caps: CourseCaps = { pipe: true, xxl: true }) {
     const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
     if (caps.pipe) pool.push('pipeAirs');
+    // kein Rail, das für das kleinste Grind-Ziel reicht: dann gibt es das Ziel nicht
+    if (railCap(caps) < 8) pool.splice(pool.indexOf('grindT'), 1);
     if (tier >= 1 && caps.xxl) pool.push('xxl');
     // höchstens ein reines Punkte-Ziel, damit die drei sich unterscheiden
     const scoreKinds: GoalKind[] = ['combo', 'runScore'];
@@ -73,7 +95,7 @@ export class RunGoals {
       const k = pool.splice(i, 1)[0];
       if (this.list.some((g) => g.kind === k)) continue;
       if (scoreKinds.includes(k) && this.list.some((g) => scoreKinds.includes(g.kind))) continue;
-      this.list.push(make(k, tier, caps.kmh));
+      this.list.push(make(k, tier, caps));
     }
   }
 
@@ -98,9 +120,10 @@ export class RunGoals {
     if (kind === 'pipe') this.each('pipeAirs', (g) => ++g.count >= g.target && this.hit(g));
   }
 
-  grind(seconds: number) {
+  /** @param metres auf dem Rail gefahrene Strecke */
+  grind(metres: number) {
     this.each('grinds', (g) => ++g.count >= g.target && this.hit(g));
-    this.each('grindT', (g) => seconds >= g.target && this.hit(g));
+    this.each('grindT', (g) => metres >= g.target && this.hit(g));
   }
 
   mult(m: number) {

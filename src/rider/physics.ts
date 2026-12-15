@@ -73,6 +73,9 @@ export class RiderPhysics {
   railD = 0;
   railDir = new THREE.Vector3(0, 0, 1);
   grindT = 0;
+  /** auf dem aktuellen Rail gefahrene Strecke in m (für das Lauf-Ziel) */
+  grindLen = 0;
+  private grindFrom = 0;
   private railCooldown = 0;
   private lastRail: Rail | null = null;
   private acc = 0;
@@ -566,6 +569,8 @@ export class RiderPhysics {
       this.mode = 'grind';
       this.rail = r;
       this.railD = cl.d;
+      this.grindFrom = cl.d;
+      this.grindLen = 0;
       this.grindT = 0;
       this.vel.setLength(Math.max(10, sp * al));
       this.charge = 0;
@@ -583,6 +588,7 @@ export class RiderPhysics {
     sp += -this.railDir.y * G * dt - 0.6 * dt;
     sp = Math.max(9, Math.min(26, sp));
     this.railD += sp * dt;
+    this.grindLen = Math.min(this.railD, r.total) - this.grindFrom;
     railPoint(r, this.railD, this.pos, this.railDir);
     this.vel.copy(this.railDir).multiplyScalar(sp);
     this.normal.lerp(UP, Math.min(1, dt * 10));
