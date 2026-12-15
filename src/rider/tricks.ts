@@ -158,9 +158,10 @@ export class TrickRunner {
    * geschätzt, deshalb ein Bild Spielraum zugunsten des Spielers.
    */
   private restAt(cur: number, to: number, rate: number) {
-    const T = this.plan!.T, dt = this.dt;
+    // nie mit einem Bild ohne Dauer rechnen (Pause): die Schleife käme sonst nie an
+    const T = this.plan!.T, dt = Math.min(0.05, Math.max(1 / 240, this.dt));
     let t = this.t;
-    for (let n = Math.ceil((T - t) / dt - 1e-6) + 1; n > 0 && cur !== to; n--) {
+    for (let n = Math.min(2000, Math.ceil((T - t) / dt - 1e-6) + 1); n > 0 && cur !== to; n--) {
       t += dt;
       cur = turn(cur, to, rate, Math.max(T, t + 0.02) - t, dt);
     }
@@ -172,7 +173,8 @@ export class TrickRunner {
     const p = this.plan;
     if (!p) return;
     this.t += dt;
-    this.dt = dt;
+    // in der Pause laufen Bilder ohne Dauer weiter: die Dauer des letzten echten Bildes behalten
+    if (dt > 0) this.dt = dt;
     p.T = Math.max(T, this.t + 0.02);
     const left = p.T - this.t;
     this.spin = turn(this.spin, this.spinT, this.spinRate, left, dt);
