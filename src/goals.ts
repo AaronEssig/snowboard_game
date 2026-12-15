@@ -27,7 +27,7 @@ const REWARD = [300, 450, 650, 900, 1200];
 /** Stufe 0..4 aus der Zahl der bisher geschafften Ziele. */
 export const goalTier = (done: number) => Math.min(4, Math.floor(done / 5));
 
-function make(kind: GoalKind, t: number): Goal {
+function make(kind: GoalKind, t: number, kmh = 0): Goal {
   const pick = (a: number[]) => a[t];
   let target = 0, text = '', w = 1;
   switch (kind) {
@@ -41,7 +41,8 @@ function make(kind: GoalKind, t: number): Goal {
     case 'mult': target = pick([1.6, 1.9, 2.2, 2.5, 2.8]); text = `Build a ×${target} combo`; w = 1.1; break;
     case 'combo': target = pick([500, 900, 1500, 2400, 3600]); text = `Bank a combo worth ${fmt(target)}`; w = 1.2; break;
     case 'runScore': target = pick([2000, 3500, 5500, 8000, 11000]); text = `Score ${fmt(target)} this run`; break;
-    case 'speed': target = pick([70, 76, 82, 88, 94]); text = `Hit ${target} km/h`; w = 0.8; break;
+    // immer über dem Grundtempo des Boards: sonst hakt sich das Ziel am Start von selbst ab
+    case 'speed': target = Math.max(pick([70, 76, 82, 88, 94]), Math.ceil((kmh + 4) / 2) * 2); text = `Hit ${target} km/h`; w = 0.8; break;
     case 'noBail': target = 1; text = 'Reach the finish without a bail'; w = 1.3; break;
     case 'flakes': target = pick([12, 20, 28, 36, 45]); text = `Collect ${target} snowflakes`; break;
   }
@@ -52,6 +53,8 @@ function make(kind: GoalKind, t: number): Goal {
 export interface CourseCaps {
   pipe: boolean;
   xxl: boolean;
+  /** Grundtempo des Boards in km/h (Tempo-Ziele liegen darüber) */
+  kmh?: number;
 }
 
 export class RunGoals {
@@ -70,7 +73,7 @@ export class RunGoals {
       const k = pool.splice(i, 1)[0];
       if (this.list.some((g) => g.kind === k)) continue;
       if (scoreKinds.includes(k) && this.list.some((g) => scoreKinds.includes(g.kind))) continue;
-      this.list.push(make(k, tier));
+      this.list.push(make(k, tier, caps.kmh));
     }
   }
 

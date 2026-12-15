@@ -1046,7 +1046,7 @@ export class Game {
     this.popBuf = -9;
     this.lateBails = 0;
     this.acted = false;
-    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, this.courseCaps());
+    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, { ...this.courseCaps(), kmh: this.rider.phys.cruise * 3.6 });
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
     this.goals.onDone = (g) => this.onGoal(g);
@@ -1065,7 +1065,7 @@ export class Game {
     this.audio.whoosh();
     this.funnel?.hit('play');
     this.ads.gameplay(true);
-    if (!this.tut.steer && this.save.runs < 2) {
+    if (!this.tut.steer && this.save.runs < 1) {
       this.tut.steer = true;
       // nur das Lenken: die Tricks zeigt gleich das Luft-Tutorial am ersten Kicker
       this.hud.showHint(this.isTouch ? 'Drag left or right to steer' : '<kbd>←</kbd> <kbd>→</kbd> steer', 3.5);
@@ -1258,7 +1258,8 @@ export class Game {
     this.audio.launch(l.big || l.T > 1.4);
     if (l.T > 1.7) this.slow = 1;
     // Luft-Tutorial: beim ersten großen Sprung (und den nächsten, bis alles gezeigt ist)
-    if ((this.save.tutAir & 7) !== 7 && l.T > 0.9 && l.kind !== 'ollie' && this.state === 'ride' && !this.finished) this.tutStart();
+    // nicht im Sturz: der Abpraller von einem Baum zählt als Flug, Wischen geht dann aber nicht
+    if ((this.save.tutAir & 7) !== 7 && l.T > 0.9 && l.kind !== 'ollie' && this.state === 'ride' && !this.finished && this.rider.phys.bailT <= 0) this.tutStart();
   }
 
   /** nächster offener Tutorial-Schritt (1 Spin, 2 Flip, 4 Grab) oder 0 */
