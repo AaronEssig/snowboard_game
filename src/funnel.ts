@@ -88,7 +88,7 @@ export class Funnel {
   private send(ev: string) {
     if (!URL_BASE) return;
     try {
-      fetch(URL_BASE + '/event', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ev }), keepalive: true }).catch(() => {});
+      fetch(URL_BASE + '/event', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ev, v: __APP_VERSION__ }), keepalive: true }).catch(() => {});
     } catch {
       /* offline oder gesperrt (Artefakt) */
     }

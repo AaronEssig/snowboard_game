@@ -242,7 +242,7 @@ async function ghosts(env: Env, url: URL) {
 
 /** Ein Schritt im Spiel (Trichter): je Tag und Schritt nur ein Zähler, keine Kennung wird gespeichert */
 async function event(req: Request, env: Env) {
-  let body: { ev?: unknown };
+  let body: { ev?: unknown; v?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -256,6 +256,9 @@ async function event(req: Request, env: Env) {
   const hit = await env.DB.prepare('INSERT INTO hits (k, n) VALUES (?1, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n').bind(ipKey).first<{ n: number }>();
   if ((hit?.n ?? 0) > EV_IP_MAX) return json({ error: 'slow down' }, 429);
   await env.DB.prepare('INSERT INTO funnel (day, ev, n) VALUES (?1, ?2, 1) ON CONFLICT(day, ev) DO UPDATE SET n = n + 1').bind(dayKey(now), ev).run();
+  // zusätzlich je Spielversion (ab 6.1), damit sich Versionen direkt vergleichen lassen
+  const v = typeof body.v === 'string' && /^\d{1,2}\.\d{1,2}\.\d{1,2}$/.test(body.v) ? body.v : '';
+  if (v) await env.DB.prepare('INSERT INTO funnel_v (v, ev, n) VALUES (?1, ?2, 1) ON CONFLICT(v, ev) DO UPDATE SET n = n + 1').bind(v, ev).run();
   return json({ ok: true });
 }
 
@@ -283,6 +286,7 @@ async function stats(req: Request, env: Env) {
   ]);
   const since = await env.DB.prepare('SELECT MIN(h) AS h FROM hourly').first<{ h: number | null }>();
   const funnel = await env.DB.prepare('SELECT day, ev, n FROM funnel WHERE day >= ?1 ORDER BY day').bind(dayKey(now - 31 * 24 * HOUR_MS)).all<{ day: string; ev: string; n: number }>();
+  const funnelV = await env.DB.prepare('SELECT v, ev, n FROM funnel_v ORDER BY v').all<{ v: string; ev: string; n: number }>().catch(() => ({ results: [] }));
   return json(
     {
       game: 'shred-park',
@@ -294,6 +298,7 @@ async function stats(req: Request, env: Env) {
       top: top.results,
       recent: recent.results,
       funnel: funnel.results,
+      funnel_v: funnelV.results,
     },
     200,
     { 'cache-control': 'no-store' },

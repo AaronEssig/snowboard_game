@@ -109,6 +109,8 @@ class Ghost {
   private qb = new THREE.Quaternion();
   /** aktuelle Position entlang der Strecke (z), Infinity = im Ziel */
   z = 0;
+  /** Abstand zur Kamera beim letzten Update */
+  dist = 99;
 
   constructor(
     readonly track: Decoded,
@@ -167,6 +169,7 @@ class Ghost {
     this.z = p.z;
     // weit weg: nur die Position mitführen (für die Leiste), Figur nicht zeichnen
     const d = cam ? cam.distanceTo(p) : 99;
+    this.dist = d;
     if (d > 90) {
       this.rig.root.visible = this.tag.visible = false;
       return true;
@@ -224,6 +227,14 @@ export class GhostView {
 
   update(t: number, dt: number, cam: THREE.Vector3 | null) {
     for (const g of this.list) g.update(t, dt, cam);
+    // Namensschilder: am Start (alle auf einem Haufen) keine, danach nur die 4 nächsten, der eigene Lauf zuerst
+    const shown = this.list.filter((g) => g.tag.visible);
+    if (t < 3) {
+      for (const g of shown) g.tag.visible = false;
+      return;
+    }
+    shown.sort((a, b) => Number(b.me) - Number(a.me) || a.dist - b.dist);
+    for (let i = 4; i < shown.length; i++) shown[i].tag.visible = false;
   }
 
   hide() {

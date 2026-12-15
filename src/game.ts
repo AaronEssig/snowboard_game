@@ -1290,7 +1290,8 @@ export class Game {
         const ph = this.rider.phys;
         this.ghostRec.sample(this.ghostT, this.rider.rig.root, ph.bailT > 0.3 ? 'bail' : ph.mode === 'air' ? 'air' : ph.mode === 'grind' ? 'grind' : 'ride');
       }
-      if (this.finished) this.ghosts.hide();
+      // allererster Lauf und "Drop in"-Pause: keine Ghosts, damit Neulinge nur sich selbst sehen
+      if (this.finished || this.introHold || this.save.runs === 0) this.ghosts.hide();
       else {
         this.ghosts.update(this.ghostT, dt, this.camRig.cam.position);
         const fin = this.course.finish;

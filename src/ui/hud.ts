@@ -278,7 +278,7 @@ export class Hud {
   private lastRunI = -1;
   private lastRunK = -1;
 
-  /** nur der eigene letzte Lauf bekommt eine Markierung auf der Fortschrittsleiste (kleiner Fahrer) */
+  /** nur der eigene letzte Lauf bekommt eine Markierung auf der Fortschrittsleiste (Punkt + "Last run") */
   setGhostDots(dots: { color: string; me: boolean }[]) {
     this.lastRunEl?.remove();
     this.lastRunEl = null;
@@ -287,8 +287,7 @@ export class Hud {
     if (this.lastRunI < 0) return;
     const b = document.createElement('b');
     b.className = 'lastrun';
-    b.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14.5" cy="4.6" r="2.6"/><path d="M13.6 8.2 9.8 12.6l3 2.2-1.6 3.6M13.6 8.2l3.4 3.2 3-1.4M13.6 8.2 9.6 7.4 7 9.4"/><path class="board" d="M3.5 20.2 20.5 17"/></svg><span>Your last run</span>';
+    b.innerHTML = '<span>Last run</span>';
     this.progDot.parentElement!.insertBefore(b, this.progDot);
     this.lastRunEl = b;
   }

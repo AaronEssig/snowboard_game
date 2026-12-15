@@ -51,3 +51,10 @@ CREATE TABLE IF NOT EXISTS ghosts (
   PRIMARY KEY (course, pid)
 );
 CREATE INDEX IF NOT EXISTS ghosts_top ON ghosts (course, score DESC);
+-- Trichter je Spielversion (ab 6.1)
+CREATE TABLE IF NOT EXISTS funnel_v (
+  v TEXT NOT NULL,
+  ev TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (v, ev)
+);
