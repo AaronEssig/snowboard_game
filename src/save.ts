@@ -56,6 +56,8 @@ export interface SaveData {
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
 export const SAVE_KEY = 'shred-park-v1' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 export const SCORE_VER = 3;
+/** ab diesem Tag (lokal) war die Wertung v3 sicher überall live: Spielstände, die später begonnen wurden, kennen nur sie */
+const V3_SINCE = '2026-12-14';
 
 let remote: ((json: string) => void) | null = null;
 
@@ -180,6 +182,8 @@ export function parseSave(raw: string | null): SaveData {
     if (!raw) {
       const d = new Date();
       out.firstDay = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      // neuer Spielstand: seine Bestwerte entstehen schon mit der aktuellen Wertung
+      out.scoreVer = SCORE_VER;
       return out;
     }
     const d = JSON.parse(raw);
@@ -192,9 +196,11 @@ export function parseSave(raw: string | null): SaveData {
     for (const k of ['musicOff', 'ghostsOff'] as const) if (typeof d[k] === 'boolean') out[k] = d[k];
     for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
     if (d.tutAir === undefined && (out.swiped || out.runs > 2)) out.tutAir = 7;
-    // neue Punktewertung (v3): alte Bestwerte sind nicht vergleichbar
+    // neue Punktewertung (v3): alte Bestwerte sind nicht vergleichbar.
+    // Bis 6.1.1 wurde ein neuer Spielstand mit Stand 0 angelegt und verlor so beim ersten Wiederkommen seinen Bestwert.
+    // Wer erst seit V3_SINCE spielt, ist nie mit der alten Wertung gefahren und behält ihn.
     if (out.scoreVer < SCORE_VER) {
-      out.bestRun = 0;
+      if (!(d.scoreVer === 0 && out.firstDay >= V3_SINCE)) out.bestRun = 0;
       out.scoreVer = SCORE_VER;
     }
     return out;
