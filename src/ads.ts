@@ -36,6 +36,7 @@ interface CgSdk {
     getUser(): Promise<{ username: string } | null>;
     getUserToken(o?: { signingKeyType?: string }): Promise<string>;
     addAuthListener?(fn: (u: { username: string } | null) => void): void;
+    systemInfo?: { device?: { type?: string }; applicationType?: string };
   };
 }
 
@@ -187,9 +188,22 @@ export class Ads {
     }
   }
 
-  /** Spielstand-Speicher der Plattform (falls vorhanden) */
+  /** Spielstand-Speicher der Plattform (falls vorhanden): hängt am CrazyGames-Konto, Gäste bleiben auf dem Gerät */
   get data() {
     return this.sdk?.data ?? null;
+  }
+
+  /**
+   * Gerät laut Plattform: 'desktop', 'tablet' oder 'mobile'; null = unbekannt (kein SDK).
+   * CrazyGames verlangt das statt einer Touch-Erkennung, weil viele Laptops einen Touchscreen haben.
+   */
+  get device(): 'desktop' | 'tablet' | 'mobile' | null {
+    try {
+      const t = this.sdk?.user?.systemInfo?.device?.type;
+      return t === 'desktop' || t === 'tablet' || t === 'mobile' ? t : null;
+    } catch {
+      return null;
+    }
   }
 
   loadingStart() {

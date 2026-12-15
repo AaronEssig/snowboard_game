@@ -47,9 +47,11 @@ const FREE_CRATE_GAP = 10 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
-/** Abfahrten pro Tag für die Gratis-Kiste */
+/** Tasten, mit denen gefahren wird (Pfeile, WASD, ZQSD, Leertaste) */
+const PLAY_KEYS = /^(Arrow(Left|Right|Up|Down)|[wasdqz ])$/i;
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
+/** Abfahrten pro Tag für den Tages-Bonus */
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
 const TODAY_BONUS = 2000;
@@ -98,7 +100,10 @@ export class Game {
   private trailCols: number[] = [0xb9cbe0];
   private quality = 2;
   private fpsAcc = { t: 0, n: 0 };
+  /** Bedienung mit dem Finger (Hinweise und Knöpfe dafür); wechselt mit dem zuletzt benutzten Eingabegerät */
   private isTouch: boolean;
+  /** sparsame Grafik für Handy und Tablet */
+  private lowGfx: boolean;
   private tut = { steer: false, pipe: false, ollie: false, crate: false };
   /** Luft-Tutorial: Zeitlupe, bis der gezeigte Schritt (Spin, Flip, Grab) gemacht ist; hold = kurz zuschauen */
   private introHold = false;
@@ -142,11 +147,13 @@ export class Game {
 
   constructor() {
     this.save = load();
-    this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+    // Vor dem SDK-Start nur eine Vermutung: grober Haupt-Zeiger = Handy oder Tablet. boot() fragt danach die Plattform.
+    // Bewusst kein 'ontouchstart': das haben auch Laptops und Chromebooks mit Touchscreen.
+    this.isTouch = this.lowGfx = matchMedia('(pointer: coarse)').matches;
     document.body.classList.toggle('touch', this.isTouch);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.isTouch ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.lowGfx ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     $('app').appendChild(this.renderer.domElement);
@@ -159,7 +166,7 @@ export class Game {
     this.sun.castShadow = true;
     const sz = 26;
     Object.assign(this.sun.shadow.camera, { left: -sz, right: sz, top: sz, bottom: -sz, near: 1, far: 160 });
-    this.sun.shadow.mapSize.set(this.isTouch ? 1024 : 2048, this.isTouch ? 1024 : 2048);
+    this.sun.shadow.mapSize.set(this.lowGfx ? 1024 : 2048, this.lowGfx ? 1024 : 2048);
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target);
@@ -180,8 +187,8 @@ export class Game {
     this.trail = new Trail(this.scene);
     this.streaks = new Streaks(this.camRig.cam);
     this.blur = new SpeedBlur(this.renderer);
-    this.blur.enabled = !this.isTouch;
-    if (this.isTouch) this.quality = 1;
+    this.blur.enabled = !this.lowGfx;
+    if (this.lowGfx) this.quality = 1;
 
     this.input = new Input($('touch-layer'));
     this.input.onThumb = (x, y, st, on) => this.hud.thumb(x, y, st, on && this.state === 'ride');
@@ -279,10 +286,12 @@ export class Game {
       this.audio.setHidden(document.hidden);
       if (document.hidden && this.state === 'ride') this.setPaused(true);
     });
+    // Ton freischalten: iOS und Android zählen bei Fingern erst das Loslassen als Geste (touchend, click), nicht das Auflegen
     const unlock = () => this.audio.unlock();
-    window.addEventListener('pointerdown', unlock);
-    window.addEventListener('keydown', unlock);
+    for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlock);
     window.addEventListener('keydown', (e) => {
+      // wer Tasten benutzt, bekommt Tasten-Hinweise (auch nach einem Tipp auf den Touchscreen des Laptops)
+      if (this.isTouch && PLAY_KEYS.test(e.key)) this.setTouch(false);
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown && e.key !== 'r' && e.key !== 'R' && e.key !== 'Enter' && e.key !== ' ') this.stopAuto();
       if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
@@ -292,10 +301,7 @@ export class Game {
       }
     });
     $('touch-layer').addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'mouse' && !this.isTouch) {
-        this.isTouch = true;
-        document.body.classList.add('touch');
-      }
+      if (e.pointerType !== 'mouse') this.setTouch(true);
     });
 
     window.addEventListener('resize', () => {
@@ -304,6 +310,26 @@ export class Game {
     });
     this.resize();
     this.expose();
+  }
+
+  /** Hinweise und Bedien-Elemente für Finger oder für Tastatur zeigen */
+  private setTouch(on: boolean) {
+    if (on === this.isTouch) return;
+    this.isTouch = on;
+    document.body.classList.toggle('touch', on);
+  }
+
+  /** Grafik sparsam (Handy, Tablet) oder voll (Rechner) */
+  private setGfx(low: boolean) {
+    if (low === this.lowGfx) return;
+    this.lowGfx = low;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, low ? 1.5 : 2));
+    this.sun.shadow.mapSize.set(low ? 1024 : 2048, low ? 1024 : 2048);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.blur.enabled = !low;
+    this.quality = low ? 1 : 2;
+    this.resize();
   }
 
   private toggleSound() {
@@ -451,6 +477,12 @@ export class Game {
   async boot() {
     await this.ads.init();
     this.ads.loadingStart();
+    // Gerät laut Plattform (CrazyGames verlangt das statt einer Touch-Erkennung): Handy und Tablet = Finger und sparsame Grafik
+    const dev = this.ads.device;
+    if (dev) {
+      this.setTouch(dev !== 'desktop');
+      this.setGfx(dev !== 'desktop');
+    }
     const user = await this.ads.userName();
     // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
     const store = this.ads.data;
