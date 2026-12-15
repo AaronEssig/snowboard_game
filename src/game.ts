@@ -202,6 +202,8 @@ export class Game {
       changed: () => this.persist(),
     });
     startMenuSnow($('menuSnow') as HTMLCanvasElement, $('menu'));
+    this.dayTick();
+    setInterval(() => this.dayTick(), 15000);
     this.menu.onShow = () => {
       this.lbPanel.refresh();
       this.audio.setMusic('menu');
@@ -661,6 +663,17 @@ export class Game {
   }
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
+  /** Tagesstrecke: Countdown über Play; nach Mitternacht (UTC) im Menü neue Strecke bauen */
+  private dayTick() {
+    const now = Date.now();
+    if (!DEMO_GHOSTS && this.state === 'menu' && this.courseKey && !this.courseKey.startsWith(dayKey(now))) this.rebuildCourse();
+    const d = new Date(now);
+    const left = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now;
+    const m = Math.max(1, Math.ceil(left / 60000));
+    const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+    $('menuDay').innerHTML = `Daily track · new in <b>${t}</b>`;
+  }
+
   private rebuildCourse() {
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
