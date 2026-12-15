@@ -52,8 +52,12 @@ const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 1
 const PLAY_KEYS = /^(Arrow(Left|Right|Up|Down)|[wasdqz ])$/i;
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
+/** nach einer Anmeldung mitten im Spiel so lange warten (ms), bis die Plattform den Stand des Kontos sicher geladen hat (sie braucht höchstens 10 s) */
+const AUTH_WAIT = 12_000;
 /** so lange nach dem Zieleinlauf zählen Leertaste und Enter noch nicht als "Ride again" (Sekunden) */
 const END_KEY_WAIT = 0.6;
+/** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
+const END_TAP_WAIT = 0.45;
 /** Abfahrten pro Tag für den Tages-Bonus */
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
@@ -154,6 +158,8 @@ export class Game {
   private endShown = false;
   /** wann der Ergebnis-Bildschirm aufging (performance.now) */
   private endAt = 0;
+  /** seit die Karte steht, wurde ein Finger oder die Maus neu aufgesetzt (erst dann zählen Tipps auf ihre Knöpfe) */
+  private endDown = false;
   private doubled = false;
   private lastSize: string | undefined;
   private menuTick = 0;
@@ -279,6 +285,18 @@ export class Game {
     $('runEnd').addEventListener('pointerdown', (e) => {
       if (!(e.target as HTMLElement).closest('#runAgainBtn')) this.stopAuto();
     });
+    // Tipps auf die Karte zählen erst, wenn sie steht und der Finger danach aufgesetzt wurde. Vorher drückte ein Daumen,
+    // der beim Zieleinlauf noch vom Lenken auf dem Bildschirm lag, beim Loslassen den Knopf darunter ("Menu": Serie weg,
+    // quer "Ride again": Karte nie gesehen). Und solange die Karte aufspringt, liegen die Knöpfe noch an anderer Stelle.
+    $('runEnd').addEventListener('pointerdown', () => {
+      if (performance.now() - this.endAt >= END_TAP_WAIT * 1000) this.endDown = true;
+    }, true);
+    $('runEnd').addEventListener('click', (e) => {
+      // Enter auf dem Knopf und Aufrufe aus dem Code kommen ohne Zeiger (detail 0): die gelten immer
+      if (e.detail === 0 || this.endDown) return;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
     $('runTopBtn').addEventListener('click', () => {
       if (this.ads.adBusy) return;
       this.audio.click();
@@ -1857,6 +1875,7 @@ export class Game {
     // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
     this.autoT = this.acted ? AUTO_AGAIN : -1;
     this.endAt = performance.now();
+    this.endDown = false;
     again.style.setProperty('--auto', '0');
     again.classList.toggle('auto', this.acted);
     $('runEnd').classList.remove('hidden');
