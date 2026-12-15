@@ -1712,7 +1712,7 @@ export class Game {
     dbl.classList.remove('used');
     dbl.disabled = false;
     dbl.querySelector('span')!.textContent = 'Double it';
-    dbl.querySelector('use')?.setAttribute('href', '#i-play');
+    dbl.querySelector('use')?.setAttribute('href', '#i-tv');
     $('doubleAmt').textContent = fmt(total * 2);
     const again = $('runAgainBtn') as HTMLButtonElement;
     again.disabled = false;
