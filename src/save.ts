@@ -60,6 +60,9 @@ export const SCORE_VER = 3;
 const V3_SINCE = '2026-12-14';
 
 let remote: ((json: string) => void) | null = null;
+/** Speicher der Plattform und was dort zuletzt lag, als wir gelesen oder geschrieben haben */
+let cloudStore: CloudStore | null = null;
+let cloudSeen: string | null = null;
 
 /** Speicher der Plattform (CrazyGames Data-Modul): gleiche Aufrufe wie localStorage, kann Fehler werfen */
 export interface CloudStore {
@@ -95,12 +98,17 @@ export function ahead(a: SaveData, b: SaveData) {
 export function linkCloud(cur: SaveData, store: CloudStore, user: string | null): SaveData | null {
   let raw: string | null;
   try {
-    raw = store.getItem(SAVE_KEY);
+    raw = peek(store);
   } catch {
     // Data-Modul nicht eingeschaltet: weiter nur lokal, wie bisher
     return null;
   }
-  const cloud = typeof raw === 'string' && raw ? parseSave(raw) : null;
+  const cloud = raw ? parseSave(raw) : null;
+  // dort liegt genau das, was wir zuletzt selbst geschrieben haben: nach einer Anmeldung mitten im Spiel heißt das,
+  // die Plattform hat den Gast-Stand ins (bis dahin leere) Konto übernommen
+  const ours = raw !== null && raw === cloudSeen;
+  cloudStore = store;
+  cloudSeen = raw;
   const key = keyFor(user);
   const read = (k: string) => {
     if (k === loadedFrom) return cur;
@@ -111,7 +119,7 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
-    if (!local && user && (!cloud || legacy)) local = read(SAVE_KEY);
+    if (!local && user && (!cloud || legacy || ours)) local = read(SAVE_KEY);
     localStorage.setItem(LINKED_KEY, user ?? '');
   } catch {
     /* privater Modus: dann gibt es nur den Stand der Plattform */
@@ -119,14 +127,40 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   localKey = key;
   remote = (json) => {
     try {
+      // Meldet sich jemand mitten im Spiel an, tauscht die Plattform ihren Speicher gegen den des Kontos aus.
+      // Liegt dort nicht mehr, was wir zuletzt gesehen haben: nicht überschreiben, erst neu abgleichen (cloudMoved).
+      if (peek(store) !== cloudSeen) return;
       store.setItem(SAVE_KEY, json);
+      cloudSeen = json;
     } catch {
       // Plattform nimmt nichts mehr an: lokal läuft es weiter
       remote = null;
     }
   };
   const best = local && cloud ? (ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
+  // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
+  loadedFrom = key;
   return best === cur ? null : best;
+}
+
+const peek = (store: CloudStore) => {
+  const v = store.getItem(SAVE_KEY);
+  return typeof v === 'string' && v ? v : null;
+};
+
+/** Liegt bei der Plattform ein anderer Stand als der, den wir dort zuletzt gesehen haben? Dann ist ein neuer Abgleich fällig. */
+export function cloudMoved() {
+  if (!cloudStore) return false;
+  try {
+    return peek(cloudStore) !== cloudSeen;
+  } catch {
+    return false;
+  }
+}
+
+/** An- oder Abmeldung mitten im Spiel: bis zum neuen Abgleich (linkCloud) geht nichts mehr an die Plattform */
+export function pauseCloud() {
+  remote = null;
 }
 
 export const DEFAULT_SAVE: SaveData = {

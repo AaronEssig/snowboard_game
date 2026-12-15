@@ -18,7 +18,7 @@ import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
 import { startMenuSnow } from './ui/menufx';
-import { load, save, linkCloud, SaveData } from './save';
+import { load, save, linkCloud, cloudMoved, pauseCloud, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
@@ -133,6 +133,12 @@ export class Game {
   private tutSkips = 0;
   /** Sprünge, bei denen noch gar nichts gedrückt war: die zählen (zweimal) nicht als verpasst */
   private tutIdle = 0;
+  /** CrazyGames-Name des Spielers (null = Gast) */
+  private user: string | null = null;
+  /** An- oder Abmeldung mitten im Spiel (Zeitpunkt): der Spielstand muss neu abgeglichen werden */
+  private auth: number | null = null;
+  /** die Plattform wird gerade gefragt, wer spielt */
+  private asking = false;
   /** Station der Belohnungs-Straße, die an der Ziellinie gutgeschrieben wurde (für die Auswertung) */
   private station: { run: number; r: Reward } | null = null;
   /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
@@ -533,6 +539,7 @@ export class Game {
       this.setGfx(dev !== 'desktop');
     }
     const user = await this.ads.userName();
+    this.user = user;
     // Spielstand am CrazyGames-Konto: wer auf einem anderen Gerät weiter ist, spielt hier dort weiter
     const store = this.ads.data;
     if (store) {
@@ -546,6 +553,12 @@ export class Game {
     this.ads.onAuth((name) => {
       this.lb.setUser(name);
       this.lbPanel.refresh();
+      // Die Plattform tauscht jetzt ihren Speicher gegen den des Kontos aus. Bis zum neuen Abgleich geht nichts
+      // dorthin: sonst überschriebe das nächste Speichern den Stand des Kontos mit dem des Gastes.
+      this.user = name;
+      this.auth = performance.now();
+      pauseCloud();
+      setTimeout(() => this.relinkIdle(), AUTH_WAIT + 200);
     });
     try {
       await Promise.race([
@@ -572,8 +585,43 @@ export class Game {
   }
 
   /**
-   * Mit einem anderen Spielstand weitermachen (Stand aus dem Konto, nur beim Laden vor dem ersten Bild).
-   * Das Objekt bleibt dasselbe, weil Menü und Fenster daran hängen.
+   * An- oder Abmeldung mitten im Spiel: Spielstand neu mit der Plattform abgleichen (gleiche Regeln wie beim Laden).
+   * Nur in ruhigen Momenten: im Menü ohne offenes Fenster oder hinter der Blende, nie während einer Fahrt.
+   */
+  private relink() {
+    const store = this.ads.data;
+    if (!store || this.asking) return;
+    const moved = cloudMoved();
+    if (this.auth === null) {
+      if (!moved) return;
+      // Speicher getauscht, aber (noch) keine Anmeldung gemeldet: erst fragen, wer jetzt spielt
+      pauseCloud();
+      this.asking = true;
+      void this.ads.userName().then((name) => {
+        this.user = name;
+        this.auth = -Infinity;
+        this.asking = false;
+        this.relinkIdle();
+      });
+      return;
+    }
+    // die Plattform lädt den Stand des Kontos erst nach (bis zu 10 s): vorher sähe der Abgleich noch den alten
+    if (!moved && performance.now() - this.auth < AUTH_WAIT) return;
+    this.auth = null;
+    // der bisherige Stand bleibt unter seinem bisherigen Namen auf dem Gerät liegen
+    this.persist();
+    const s = linkCloud(this.save, store, this.user);
+    if (s) this.adoptSave(s);
+    this.persist();
+  }
+
+  private relinkIdle() {
+    if (this.state === 'menu' && this.ready && !this.fading && !this.menu.busy && !this.daily.open && !this.ads.adBusy) this.relink();
+  }
+
+  /**
+   * Mit einem anderen Spielstand weitermachen (Stand aus dem Konto: beim Laden vor dem ersten Bild, oder nach einer
+   * Anmeldung mitten im Spiel). Das Objekt bleibt dasselbe, weil Menü und Fenster daran hängen.
    */
   private adoptSave(s: SaveData) {
     const cur = this.save as unknown as Record<string, unknown>;
@@ -591,6 +639,7 @@ export class Game {
     else this.loadGhosts();
     this.applyLoadout();
     this.menu.refresh();
+    this.dailyChip();
   }
 
   /** Erststart: schon in der Fahr-Ansicht am Start, eingefroren, bis getippt oder eine Taste gedrückt wird. */
@@ -806,6 +855,7 @@ export class Game {
     const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
     $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
     this.dailyChip();
+    this.relinkIdle();
   }
 
   /** Hinweis über Play: Tagesbonus abholbereit (antippen), sonst was morgen wartet. Am ersten Spieltag nur die Ankündigung. */
@@ -1060,6 +1110,7 @@ export class Game {
     if (!again) this.chain = 0;
     this.syncBanners();
     setTimeout(() => {
+      this.relink();
       // jeder Lauf in der nächsten Welt
       this.applyPalette((this.palette + 1) % PALETTES.length);
       this.rebuildCourse();
