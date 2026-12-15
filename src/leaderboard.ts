@@ -94,11 +94,16 @@ export class Leaderboard {
     if (!this.online) return;
     try {
       const token = this.cgName ? await this.tokenFn() : null;
+      // nicht ewig warten: der Rang auf der Ergebnis-Karte hängt an dieser Antwort
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 8000);
       const res = await fetch(URL_BASE + '/submit', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ pid: this.st.pid, token, score, secs: Math.round(secs * 10) / 10, v: 4, ...(extra?.ghost ? extra : {}) }),
+        signal: ctl.signal,
       });
+      clearTimeout(to);
       if (!res.ok) return;
       const d = await res.json();
       if (typeof d.pub === 'string' && d.pub !== this.st.pub) {
@@ -109,9 +114,16 @@ export class Leaderboard {
       /* offline: bleibt lokal */
     }
     this.cache.clear();
+    this.pending.clear();
   }
 
   private ghostMemo: { course: string; at: number; list: { name: string; score: number; data: string }[] } | null = null;
+
+  /** schon geladene Fahrlinien dieser Strecke, solange sie frisch sind; sonst null (dann ghosts() fragen) */
+  ghostsNow(course: string) {
+    const m = this.ghostMemo;
+    return m && m.course === course && Date.now() - m.at < 180000 ? m.list : null;
+  }
 
   /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene) */
   async ghosts(course: string): Promise<{ name: string; score: number; data: string }[]> {
@@ -137,9 +149,21 @@ export class Leaderboard {
     }
   }
 
-  async view(p: Period): Promise<LbView> {
+  /** laufende Abfragen je Zeitraum: wer gleichzeitig dieselbe Liste will, teilt sich eine Anfrage */
+  private pending = new Map<Period, Promise<LbView>>();
+
+  view(p: Period): Promise<LbView> {
     const hit = this.cache.get(p);
-    if (hit && performance.now() - hit.at < CACHE_MS) return hit.v;
+    if (hit && performance.now() - hit.at < CACHE_MS) return Promise.resolve(hit.v);
+    let job = this.pending.get(p);
+    if (!job) {
+      job = this.fetchView(p).finally(() => this.pending.get(p) === job && this.pending.delete(p));
+      this.pending.set(p, job);
+    }
+    return job;
+  }
+
+  private async fetchView(p: Period): Promise<LbView> {
     let v: LbView | null = null;
     if (this.online) {
       try {

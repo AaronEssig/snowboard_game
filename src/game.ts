@@ -473,12 +473,14 @@ export class Game {
     const tracks: GhostTrack[] = [];
     const own = ownGhosts()[key];
     if (own) tracks.push({ name: 'You', score: own.s, me: true, data: own.d });
-    this.ghosts.set(tracks);
+    // im allerersten Lauf fährt niemand mit (siehe frame): dann auch nichts laden und nichts bauen
+    const others = this.save.ghostsOff || this.save.runs === 0 ? [] : this.lb.ghostsNow(key);
+    this.ghosts.set(others ? [...tracks, ...others.map((o) => ({ ...o, me: false }))] : tracks);
     this.hud.setGhostDots(this.ghosts.dots);
-    if (this.save.ghostsOff) return;
-    const others = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
-    if (key !== this.courseKey || !others.length || this.save.ghostsOff) return;
-    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false }))]);
+    if (others) return;
+    const got = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
+    if (key !== this.courseKey || !got.length || this.save.ghostsOff) return;
+    this.ghosts.set([...tracks, ...got.map((o) => ({ ...o, me: false }))]);
     this.hud.setGhostDots(this.ghosts.dots);
   }
 
@@ -1750,7 +1752,7 @@ export class Game {
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);
     this.lb.submit(total, r.t, { course: this.courseKey, ghost }).then(async () => {
-      this.lbPanel.refresh();
+      // die Tafel im Menü lädt neu, sobald das Menü wieder erscheint (menu.onShow): hier nur der Rang für die Karte
       const v = await this.lb.view('day');
       if (!this.endShown) return;
       if (!v.online) return $('runRank').classList.add('hidden');
