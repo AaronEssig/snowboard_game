@@ -131,8 +131,9 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
-    own = user ? local : null;
-    if (!local && user && (!cloud || blank(cloud) || legacy || ours)) local = read(SAVE_KEY);
+    // ein leerer eigener Stand (einmal angemeldet geöffnet, nie gefahren) zählt wie keiner
+    own = user && local && !blank(local) ? local : null;
+    if (!own && user && (!cloud || blank(cloud) || legacy || ours)) local = read(SAVE_KEY) ?? local;
     localStorage.setItem(LINKED_KEY, user ?? '');
   } catch {
     /* privater Modus: dann gibt es nur den Stand der Plattform */
@@ -164,7 +165,19 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
       }
     }
   };
-  const foreign = !!own && !!cloud && !!own.sid && !!cloud.sid && own.sid !== cloud.sid;
+  let foreign = !!own && !!cloud && !blank(cloud) && !!own.sid && !!cloud.sid && own.sid !== cloud.sid;
+  if (foreign) {
+    try {
+      const json = localStorage.getItem(SAVE_KEY);
+      const guest = json ? parseSave(json) : null;
+      // Der Gast-Stand ist noch von vor 6.2 (ohne Kennung): die Kopie stammt von ihm, und für ihn gilt "der weitere gewinnt".
+      if (guest && !guest.sid) foreign = false;
+      // Was in der Sitzung ohne Plattform auf der Kopie dazukam, geht an den Gast-Stand zurück, statt zu verfallen.
+      else if (guest && guest.sid === own!.sid && ahead(own!, guest) > 0) localStorage.setItem(SAVE_KEY, JSON.stringify(own));
+    } catch {
+      /* privater Modus */
+    }
+  }
   const best = local && cloud ? (foreign || ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
