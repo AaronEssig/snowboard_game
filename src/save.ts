@@ -111,6 +111,9 @@ export function parseSave(raw: string | null): SaveData {
       const v = d[k];
       if (Array.isArray(out[k]) ? Array.isArray(v) : typeof v === typeof out[k]) (out as unknown as Record<string, unknown>)[k] = v;
     }
+    // Schalter ohne Vorgabe (fehlen in DEFAULT_SAVE): nur übernehmen, wenn sie gespeichert sind.
+    // Fehlt musicOff, leitet game.ts es einmalig aus "muted" ab (alte Spielstände).
+    for (const k of ['musicOff', 'ghostsOff'] as const) if (typeof d[k] === 'boolean') out[k] = d[k];
     for (const s of STARTER) if (!out.owned.includes(s)) out.owned.push(s);
     if (d.tutAir === undefined && (out.swiped || out.runs > 2)) out.tutAir = 7;
     // neue Punktewertung (v3): alte Bestwerte sind nicht vergleichbar
