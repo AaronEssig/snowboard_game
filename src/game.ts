@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
 import { Kicker } from './world/features';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, ROOKIE_LEN, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
 import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
 import { WorldView } from './world/view';
@@ -1855,8 +1855,12 @@ export class Game {
     this.goals.finish();
     this.save.runs++;
     // Station der Belohnungs-Straße gleich hier gutschreiben: der Laufzähler wird jetzt gespeichert,
-    // die Auswertung kommt erst 0,8 s später (wer dazwischen schließt, bekäme die Station sonst nie)
-    this.station = rookieAt(this.save.runs);
+    // die Auswertung kommt erst 0,8 s später (wer dazwischen schließt, bekäme die Station sonst nie).
+    // Nach der Rookie Road schiebt ein Lauf ganz ohne Eingabe die Straße nicht weiter: ein offener Tab, in dem der
+    // Countdown einen Lauf nach dem anderen startet, holt sonst alle 5 Läufe 5.000 Flocken und Kisten ab.
+    const idle = !this.acted && this.save.runs > ROOKIE_LEN;
+    if (idle) this.save.roadIdle++;
+    this.station = idle ? null : rookieAt(this.save.runs - this.save.roadIdle);
     if (this.station) this.grant(this.station.r);
     for (const n of [1, 2, 3, 5, 7, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
     this.rodeOn = localDay();
@@ -1932,7 +1936,8 @@ export class Game {
     } else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
     this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward);
     // zweite Zeile: immer das nächste Ziel. Erst das Tagesziel, danach die nächste Station der Belohnungs-Straße.
-    const next = rookieNext(this.save.runs);
+    const road = this.save.runs - this.save.roadIdle;
+    const next = rookieNext(road);
     const row = (cls: string, head: string, text: string) => {
       const li = document.createElement('li');
       li.className = cls;
@@ -1943,7 +1948,7 @@ export class Game {
     };
     if (runsToday < RUN_GOAL) row('today', `Today ${runsToday}/${RUN_GOAL}`, `${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes`);
     else if (todayGift && reward && reward[0] !== 'today got') row('today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`);
-    else if (next.run - this.save.runs > 1) row('today', `Run ${next.run}`, `${next.run - this.save.runs} more: ${rewardText(next.r)}`);
+    else if (next.run - road > 1) row('today', `Run ${next.run + this.save.roadIdle}`, `${next.run - road} more: ${rewardText(next.r)}`);
     else $('runToday').replaceChildren();
     $('runRookie').classList.add('hidden');
     if (rookie) {
@@ -1972,7 +1977,7 @@ export class Game {
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
-    if (next.run === this.save.runs + 1) this.goalLine(`Finish run ${next.run}: <b>${next.r.kind === 'points' ? '+' : ''}${rewardText(next.r)}</b>`);
+    if (next.run === road + 1) this.goalLine(`Finish run ${this.save.runs + 1}: <b>${next.r.kind === 'points' ? '+' : ''}${rewardText(next.r)}</b>`);
     else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);

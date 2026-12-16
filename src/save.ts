@@ -55,6 +55,11 @@ export interface SaveData {
   sid: string;
   /** höchstes Level, dessen Belohnung schon bezahlt ist; -1 = unbekannt (Spielstand von vor 6.2): dann gilt das heutige Level */
   lvlPaid: number;
+  /**
+   * Läufe nach der Rookie Road (ab Lauf 11) ganz ohne Eingabe: offener Tab, der Countdown fährt weiter. Sie zählen wie
+   * in 6.1.1 überall mit, schieben aber die Belohnungs-Straße nicht weiter (Station = Läufe minus diese).
+   */
+  roadIdle: number;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -317,6 +322,7 @@ export const DEFAULT_SAVE: SaveData = {
   rev: 0,
   sid: '',
   lvlPaid: -1,
+  roadIdle: 0,
 };
 
 const newSid = () => Math.random().toString(36).slice(2, 12);

@@ -49,7 +49,7 @@ function make(kind: GoalKind, t: number, caps: CourseCaps): Goal {
   return { kind, target, text, reward: Math.round((REWARD[t] * w) / 50) * 50, done: false, count: 0 };
 }
 
-/** Was die heutige Strecke bis zum Ziel bietet: ohne Halfpipe oder XXL gibt es die Ziele dazu nicht */
+/** Was die heutige Strecke bis zum Ziel bietet: ohne Halfpipe oder XXL werden die Ziele dazu getauscht */
 export interface CourseCaps {
   pipe: boolean;
   xxl: boolean;
@@ -63,21 +63,32 @@ export class RunGoals {
   private bailed = false;
 
   constructor(tier: number, rand: () => number, caps: CourseCaps = { pipe: true, xxl: true }) {
-    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
-    // Ziele, die heute nicht zu schaffen sind, gibt es nicht: keine Halfpipe oder kein XXL-Kicker vor dem Ziel, und die
-    // Grind-Dauer ab Stufe 1 (auf dem Rail kann man nicht bremsen; selbst die längste Box gibt nur auf Stufe 0 genug her)
-    if (tier === 0) pool.splice(3, 0, 'grindT');
-    if (caps.pipe) pool.push('pipeAirs');
-    if (tier >= 1 && caps.xxl) pool.push('xxl');
+    // Ziehung wie in 6.1.1 (derselbe Topf, dieselben Regeln) ...
+    const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'pipeAirs', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
+    if (tier >= 1) pool.push('xxl');
     // höchstens ein reines Punkte-Ziel, damit die drei sich unterscheiden
     const scoreKinds: GoalKind[] = ['combo', 'runScore'];
-    while (this.list.length < 3 && pool.length) {
+    const kinds: GoalKind[] = [];
+    while (kinds.length < 3 && pool.length) {
       const i = Math.floor(rand() * pool.length);
       const k = pool.splice(i, 1)[0];
-      if (this.list.some((g) => g.kind === k)) continue;
-      if (scoreKinds.includes(k) && this.list.some((g) => scoreKinds.includes(g.kind))) continue;
-      this.list.push(make(k, tier, caps));
+      if (kinds.includes(k)) continue;
+      if (scoreKinds.includes(k) && kinds.some((x) => scoreKinds.includes(x))) continue;
+      kinds.push(k);
     }
+    // ... dann wird ein Ziel, das heute nicht zu schaffen ist, gegen ein Trick-Ziel getauscht: keine Halfpipe oder kein
+    // XXL-Kicker vor dem Ziel, und die Grind-Dauer ab Stufe 1 (auf dem Rail kann man nicht bremsen; selbst die längste
+    // Box gibt nur auf Stufe 0 genug her). Getauscht wird nur gegen Ziele, die Können verlangen: Ziele, die sich von
+    // selbst erfüllen (ohne Sturz ins Ziel, Tempo, Flocken), kommen genau so oft wie in 6.1.1.
+    const open = (k: GoalKind) => (k !== 'pipeAirs' || caps.pipe) && (k !== 'xxl' || caps.xxl) && (k !== 'grindT' || tier === 0);
+    for (let n = 0; n < kinds.length; n++) {
+      if (open(kinds[n])) continue;
+      const alt = (['spin', 'mult', 'combo'] as GoalKind[]).filter(
+        (k) => !kinds.includes(k) && !(k === 'combo' && kinds.includes('runScore')),
+      );
+      kinds[n] = alt[Math.floor(rand() * alt.length)];
+    }
+    this.list = kinds.map((k) => make(k, tier, caps));
   }
 
   private hit(g: Goal) {
