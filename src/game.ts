@@ -912,23 +912,21 @@ export class Game {
     this.relinkIdle();
   }
 
-  /** Hinweis über Play: Tagesbonus abholbereit (antippen), sonst was morgen wartet. Am ersten Spieltag nur die Ankündigung. */
+  /**
+   * Knopf über Play, nur solange der Tagesbonus abholbereit ist (den gibt es ab dem zweiten Spieltag). Sonst steht dort
+   * allein "New map in": keine Ankündigungen, nichts Dauerhaftes.
+   */
   private dailyChip() {
     const el = $('dailyChip') as HTMLButtonElement;
     const d = dailyState(this.save);
-    const first = this.save.firstDay === d.today;
-    const ready = d.ready && !first;
-    const html = ready
-      ? '<svg aria-hidden="true"><use href="#i-gift"/></svg>Daily bonus: <b>Claim</b>'
-      : d.ready
-        ? 'Come back tomorrow: <b>daily bonus</b>'
-        : `Tomorrow: <b>${rewardText(DAILY[dailyIndex(d.streak + 1)])}</b>`;
+    const ready = d.ready && this.save.firstDay !== d.today;
+    // (auf kleinen Bildschirmen steht nur "Claim" neben "New map in", siehe style.css)
+    const html = ready ? '<svg aria-hidden="true"><use href="#i-gift"/></svg><span class="lg">Daily bonus: </span><b>Claim</b>' : '';
     if (el.dataset.h === html) return;
     el.dataset.h = html;
     el.innerHTML = html;
     el.disabled = !ready;
-    // flache Fenster haben nur Platz für eine Zeile: dort zeigt die Zeile entweder den Bonus oder die neue Strecke
-    el.parentElement!.classList.toggle('claim', ready);
+    el.setAttribute('aria-label', ready ? 'Claim daily bonus' : '');
   }
 
   /**
