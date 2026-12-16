@@ -15,6 +15,8 @@ export interface GhostTrack {
   score: number;
   me: boolean;
   data: string;
+  /** Platz in der heutigen Bestenliste (0 = keiner, z. B. der eigene letzte Lauf) */
+  rank?: number;
 }
 
 /** Fahrlinie eines Laufs aufzeichnen */
@@ -78,25 +80,49 @@ function decode(b64: string): Decoded | null {
 /** [0] = eigener letzter Lauf, danach je ein Spieler */
 export const COLORS = ['#ffd21f', '#21d4fd', '#ff2e88', '#7cff6b', '#b388ff', '#ff9f1c', '#2ee6c8', '#ff6b6b', '#9ad0ff', '#f7a8ff', '#c6ff3d'];
 
-function nameTag(text: string, color: string) {
+/** Platz 1 bis 3 in Gold, Silber, Bronze, alle anderen weiß */
+const MEDAL = ['#ffd21f', '#dfe7f1', '#f0a868'];
+
+/** Namensschild: links der Platz in der Tagesliste ("#3"), daneben der Name in der Farbe des Ghosts */
+function nameTag(text: string, color: string, rank = 0) {
+  const r = rank > 0 ? `#${rank}` : '';
+  // mit Platz wird das Schild breiter (nicht der Name schmaler): der Name steht so groß da wie in 6.1.1
+  const W = r ? 352 : 256;
   const c = document.createElement('canvas');
-  c.width = 256;
+  c.width = W;
   c.height = 64;
   const g = c.getContext('2d')!;
+  g.font = '900 27px Nunito, system-ui, sans-serif';
+  const rw = r ? g.measureText(r).width + 16 : 0;
+  const lead = r ? rw + 6 : 0;
   g.font = '800 30px Nunito, system-ui, sans-serif';
-  const w = Math.min(244, g.measureText(text).width + 28);
+  // sehr lange Namen werden schmaler gesetzt (wie bisher höchstens 230 px)
+  const tw = Math.min(230, g.measureText(text).width);
+  const w = tw + 28 + lead;
+  const x0 = (W - w) / 2;
   g.fillStyle = 'rgba(19, 22, 48, 0.72)';
   g.beginPath();
-  g.roundRect((256 - w) / 2, 10, w, 44, 22);
+  g.roundRect(x0, 10, w, 44, 22);
   g.fill();
-  g.fillStyle = color;
-  g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(text, 128, 33, 230);
+  if (r) {
+    g.fillStyle = MEDAL[rank - 1] ?? '#ffffff';
+    g.beginPath();
+    g.roundRect(x0 + 6, 15, rw, 34, 17);
+    g.fill();
+    g.fillStyle = '#131630';
+    g.font = '900 27px Nunito, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText(r, x0 + 6 + rw / 2, 33);
+    g.font = '800 30px Nunito, system-ui, sans-serif';
+  }
+  g.fillStyle = color;
+  g.textAlign = 'left';
+  g.fillText(text, x0 + 14 + lead, 33, tw);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, fog: false, sizeAttenuation: false }));
-  sp.scale.set(0.36, 0.09, 1);
+  sp.scale.set(0.36 * (W / 256), 0.09, 1);
   sp.renderOrder = 5;
   return sp;
 }
@@ -120,6 +146,7 @@ class Ghost {
     readonly color: string,
     readonly me: boolean,
     scene: THREE.Scene,
+    readonly rank = 0,
   ) {
     // halbtransparent, ohne dunklen Umriss
     this.rig.root.traverse((o) => {
@@ -145,7 +172,7 @@ class Ghost {
       m.castShadow = false;
       m.receiveShadow = false;
     });
-    this.tag = nameTag(label, color);
+    this.tag = nameTag(label, color, rank);
     scene.add(this.rig.root, this.tag);
   }
 
@@ -214,13 +241,14 @@ export class GhostView {
     for (const tr of tracks) {
       const label = tr.me ? 'You (last run)' : tr.name;
       const color = tr.me ? COLORS[0] : COLORS[1 + ((ci++ - 1) % (COLORS.length - 1))];
-      const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.src === tr.data);
+      const rank = tr.me ? 0 : tr.rank ?? 0;
+      const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.rank === rank && g.src === tr.data);
       if (i >= 0) {
         this.list.push(old.splice(i, 1)[0]);
         continue;
       }
       const d = decode(tr.data);
-      if (d) this.list.push(new Ghost(d, tr.data, label, color, tr.me, this.scene));
+      if (d) this.list.push(new Ghost(d, tr.data, label, color, tr.me, this.scene, rank));
     }
     for (const g of old) g.dispose(this.scene);
     this.hide();

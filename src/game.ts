@@ -23,7 +23,7 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView, dayKey } from './leaderboard';
+import { Leaderboard, LbView, dayKey, GhostInfo } from './leaderboard';
 import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
@@ -530,7 +530,7 @@ export class Game {
     this.ghosts.set(others ? [...tracks, ...others.map((o) => ({ ...o, me: false }))] : tracks);
     this.hud.setGhostDots(this.ghosts.dots);
     if (others) return;
-    const got = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
+    const got: GhostInfo[] = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
     if (key !== this.courseKey || !got.length || this.save.ghostsOff) return;
     this.ghosts.set([...tracks, ...got.map((o) => ({ ...o, me: false }))]);
     this.hud.setGhostDots(this.ghosts.dots);
@@ -2251,15 +2251,18 @@ const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as st
 const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
 const DEMO_COURSE = '2026-12-15:0';
 let demoCache: { name: string; score: number; data: string }[] | null = null;
-async function demoGhosts() {
-  if (demoCache) return demoCache;
-  try {
-    const res = await fetch('./demo-ghosts.json');
-    demoCache = res.ok ? await res.json() : [];
-  } catch {
-    demoCache = [];
+async function demoGhosts(): Promise<GhostInfo[]> {
+  if (!demoCache) {
+    try {
+      const res = await fetch('./demo-ghosts.json');
+      demoCache = res.ok ? await res.json() : [];
+    } catch {
+      demoCache = [];
+    }
   }
-  return demoCache!;
+  // Platz wie in einer Tagesliste nur aus diesen Testspielern
+  const all = demoCache!;
+  return all.map((g) => ({ ...g, rank: 1 + all.filter((o) => o.score > g.score).length }));
 }
 
 function ownGhosts(): Record<string, { s: number; d: string }> {
