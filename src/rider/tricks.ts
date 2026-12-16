@@ -47,16 +47,6 @@ export const IMPACT_SKETCHY = 12.5;
 /** ab hier landet man schwer: mehr Wackeln und Tempoverlust */
 export const IMPACT_HARD = 19;
 
-/** Drehung: feste Geschwindigkeit, wird knapp vor dem Boden schneller (bis 1.9×), damit es reicht */
-function turn(cur: number, target: number, rate: number, left: number, dt: number) {
-  const d = target - cur;
-  if (Math.abs(d) < 1e-4) return target;
-  const need = Math.abs(d) / Math.max(0.05, left - 0.06);
-  const r = Math.min(rate * 1.9, Math.max(rate, need));
-  const step = r * dt;
-  return Math.abs(d) <= step ? target : cur + Math.sign(d) * step;
-}
-
 export class TrickRunner {
   plan: Plan | null = null;
   t = 0;
@@ -75,8 +65,6 @@ export class TrickRunner {
   private grabMin = 0;
   private grabIdx = Math.floor(Math.random() * GRABS.length);
   private spinRate = 14;
-  /** Dauer des letzten Bildes (für die Frage, was sich bis zur Landung noch drehen lässt) */
-  private dt = 1 / 60;
   private flipRate = 11.5;
 
   setSpinStat(s: number) {
@@ -114,26 +102,18 @@ export class TrickRunner {
     if (!p) return null;
     const left = this.left;
     if (left < 0.12) return null;
-    // Eine Drehung, die bis zur Landung nicht mehr fertig wird, wäre ein sicherer Sturz: dann lieber gar nicht annehmen.
-    // Abgelehnt wird nur das: was bisher sauber oder wackelig gelandet ist, zählt weiter (Grenzen wie in finish()).
-    const tooLate = (cur: number, to: number, rate: number, rest: number) => this.restAt(cur, to, rate) > rest;
+    this.moves++;
     if (m === 'left' || m === 'right') {
       const dir = m === 'right' ? -1 : 1;
-      let to = this.spinT;
       // Richtungswechsel: erst fertig drehen lassen, dann in die neue Richtung weiter
-      if (to !== 0 && Math.sign(to) !== dir) {
-        to = Math.round(this.spin / TAU) * TAU;
-        if (Math.abs(to - this.spin) > PI * 0.75) to = Math.sign(this.spin) * Math.ceil(Math.abs(this.spin) / TAU) * TAU;
-      }
-      to += dir * TAU;
-      if (tooLate(this.spin, to, this.spinRate, 0.7)) return null;
-      this.spinT = to;
-      this.moves++;
+      if (this.spinT !== 0 && Math.sign(this.spinT) !== dir) {
+        this.spinT = Math.round(this.spin / TAU) * TAU;
+        if (Math.abs(this.spinT - this.spin) > PI * 0.75) this.spinT = Math.sign(this.spin) * Math.ceil(Math.abs(this.spin) / TAU) * TAU;
+        this.spinT += dir * TAU;
+      } else this.spinT += dir * TAU;
       this.usedSpin = true;
       return `${Math.round((Math.abs(this.spinT) * 180) / PI)}`;
     }
-    if (m === 'up' && tooLate(this.flip, this.flipT + TAU, this.flipRate, 0.55)) return null;
-    this.moves++;
     if (m === 'up') {
       this.flipT += TAU;
       const n = Math.round(this.flipT / TAU);
@@ -152,33 +132,24 @@ export class TrickRunner {
     if (!held) this.grabHeld = false;
   }
 
-  /**
-   * Was von einer Drehung bei der Landung noch fehlen würde, wenn sie jetzt bis `to` gehen soll: dieselben Schritte wie
-   * in update(), mit der Dauer des letzten Bildes. Die Landung fällt auf ein ganzes Bild und kommt selten genau wie
-   * geschätzt, deshalb ein Bild Spielraum zugunsten des Spielers.
-   */
-  private restAt(cur: number, to: number, rate: number) {
-    // nie mit einem Bild ohne Dauer rechnen (Pause): die Schleife käme sonst nie an
-    const T = this.plan!.T, dt = Math.min(0.05, Math.max(1 / 240, this.dt));
-    let t = this.t;
-    for (let n = Math.min(2000, Math.ceil((T - t) / dt - 1e-6) + 1); n > 0 && cur !== to; n--) {
-      t += dt;
-      cur = turn(cur, to, rate, Math.max(T, t + 0.02) - t, dt);
-    }
-    return Math.abs(to - cur);
-  }
-
   /** Fortschritt mit aktueller Flugzeit-Schätzung. */
   update(dt: number, T: number) {
     const p = this.plan;
     if (!p) return;
     this.t += dt;
-    // in der Pause laufen Bilder ohne Dauer weiter: die Dauer des letzten echten Bildes behalten
-    if (dt > 0) this.dt = dt;
     p.T = Math.max(T, this.t + 0.02);
     const left = p.T - this.t;
-    this.spin = turn(this.spin, this.spinT, this.spinRate, left, dt);
-    this.flip = turn(this.flip, this.flipT, this.flipRate, left, dt);
+    // Drehung: feste Geschwindigkeit, wird knapp vor dem Boden schneller (bis 1.9×), damit es reicht
+    const turn = (cur: number, target: number, rate: number) => {
+      const d = target - cur;
+      if (Math.abs(d) < 1e-4) return target;
+      const need = Math.abs(d) / Math.max(0.05, left - 0.06);
+      const r = Math.min(rate * 1.9, Math.max(rate, need));
+      const step = r * dt;
+      return Math.abs(d) <= step ? target : cur + Math.sign(d) * step;
+    };
+    this.spin = turn(this.spin, this.spinT, this.spinRate);
+    this.flip = turn(this.flip, this.flipT, this.flipRate);
     // Grab: hält, solange der Finger unten ist (mindestens kurz), löst sich knapp vor der Landung
     this.grabMin -= dt;
     const want = p.grab && (this.grabHeld || this.grabMin > 0) && left > 0.16 ? 1 : 0;
@@ -234,6 +205,7 @@ export class TrickRunner {
     let bailReason = '';
     // Stürze nur durch eigene Fehler (zu spät/zu viel gedreht). In der Luft lenkt man nicht,
     // also wird eine harte Landung nur wackelig, nie ein Sturz.
+    // (sagt, was passiert ist: die Drehung wurde nicht fertig, meist weil sie zu spät begonnen hat)
     if (restFlip > 0.55) bailReason = 'Flip not finished';
     else if (restSpin > 0.7) bailReason = 'Spin not finished';
     const bail = bailReason !== '';

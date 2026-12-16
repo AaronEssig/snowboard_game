@@ -5,7 +5,7 @@ import { Course, HALF_W } from './world/course';
 import { Kicker } from './world/features';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier, CourseCaps, AIR_OF } from './goals';
+import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -143,10 +143,10 @@ export class Game {
   private station: { run: number; r: Reward } | null = null;
   /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
   private toldDaily = false;
-  /** "hoch" kurz vor der Landung gedrückt (Spielzeit): wird direkt nach der Landung ein Sprung */
-  private popBuf = -9;
   /** Stürze in diesem Lauf, weil eine Drehung nicht fertig wurde */
   private lateBails = 0;
+  /** in dieser Sitzung schon erklärt, warum eine Drehung nicht fertig wurde */
+  private toldLate = false;
   /** Lauf-Ziele wurden in diesem Lauf schon eingeblendet (im allerersten Lauf erst nach der ersten Combo) */
   private goalsShown = true;
   private fading = false;
@@ -932,9 +932,8 @@ export class Game {
   }
 
   /**
-   * Was bietet die heutige Strecke bis zum Ziel (Halfpipe, XXL-Kicker, längstes Rail, größter Kicker), und wo steht
-   * der Einstiegs-Kicker? Die Strecke entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke
-   * bis zum Ziel durchrechnen (nur die Anordnung).
+   * Was bietet die heutige Strecke bis zum Ziel (Halfpipe, XXL-Kicker), und wo steht der Einstiegs-Kicker? Die Strecke
+   * entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel durchrechnen (nur die Anordnung).
    */
   private courseCaps() {
     const c = this.course;
@@ -944,10 +943,7 @@ export class Game {
     const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
     // der mittlere Kicker gleich nach dem Start: das erste Element der Strecke
     const first = probe.sections[0].features[0];
-    // Lauf-Ziele für Grind-Länge und Flugzeit richten sich nach dem längsten Rail und dem größten Kicker vor dem Ziel
-    const rail = Math.max(0, ...probe.sections.flatMap((s) => s.rails).filter((r) => r.pts[0].z + r.total < c.finish).map((r) => r.total));
-    const air = Math.max(0, ...probe.sections.flatMap((s) => s.features).map((f) => (f instanceof Kicker && !f.mini && f.s1 < c.finish ? AIR_OF[f.size] ?? 0 : 0)));
-    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), rail, air, entry: first instanceof Kicker ? first.uc : 0 };
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), entry: first instanceof Kicker ? first.uc : 0 };
     return this.caps;
   }
   private caps: (CourseCaps & { seed: number; finish: number; entry: number }) | null = null;
@@ -1131,7 +1127,6 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
-    this.popBuf = -9;
     this.lateBails = 0;
     this.acted = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, { ...this.courseCaps(), kmh: this.rider.phys.cruise * 3.6 });
@@ -1245,14 +1240,14 @@ export class Game {
       const r = this.rider.phys;
       const name = this.rider.phys.rail?.name ?? this.lastRailName;
       const pts = grindPts(r.grindT);
-      this.goals.grind(r.grindLen);
+      this.goals.grind(r.grindT);
       this.hud.refreshGoals(this.goals.list);
       if (this.state === 'ride' && !this.finished) this.mission('grinds');
       this.addTrick(name, pts, { small: true });
     };
     ph.onSlam = () => {
       this.audio.bonk();
-      this.doBail('Hit the side');
+      this.doBail('Slammed');
     };
     ph.onBonk = () => {
       this.log({ ev: 'bonk' });
@@ -1302,8 +1297,6 @@ export class Game {
     if (ph.bailT > 0) return;
     if (ph.mode === 'air' && tr.plan) {
       const got = tr.input(s);
-      // zu knapp vor dem Boden: "hoch" ist dann als Sprung gleich nach der Landung gemeint
-      if (!got && s === 'up' && tr.left < 0.3) this.popBuf = this.t;
       if (!got) return;
       this.audio.swish(s, tr.moves);
       this.hud.setLive(tr.liveName());
@@ -1439,18 +1432,19 @@ export class Game {
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
     if (res && !res.bail && err > 0.95) {
       res.bail = true;
-      res.bailReason = 'Landed sideways';
+      res.bailReason = 'Under-rotated';
       res.points = 0;
     }
     this.log({ ev: 'land', impact: +l.impact.toFixed(1), zone: l.onLandingZone, trick: res?.name, pts: res?.points, bail: res?.bail ? res.bailReason : undefined, sketchy: res?.sketchy, perfect: res?.perfect, err: +err.toFixed(2) });
     if (res?.bail) {
       this.doBail(res.bailReason);
-      // zweimal im Lauf nicht fertig gedreht: einmal sagen, woran es liegt
-      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2) this.hud.showHint(this.isTouch ? 'Tip: swipe as soon as you take off, not just before landing' : 'Tip: start spins and flips as soon as you take off', 4);
+      // zweimal im Lauf nicht fertig gedreht: sagen, woran es liegt (einmal je Sitzung, sonst wird es zur Dauer-Meldung)
+      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2 && !this.toldLate) {
+        this.toldLate = true;
+        this.hud.showHint(this.isTouch ? 'Tip: swipe as soon as you take off, not just before landing' : 'Tip: start spins and flips as soon as you take off', 4);
+      }
       return;
     }
-    if (this.t - this.popBuf < 0.3 && this.state === 'ride' && !this.finished) this.popReq = true;
-    this.popBuf = -9;
     this.rider.onLanded(this.rider.isSwitchLanding());
     const strength = Math.min(1, l.impact / 14);
     this.audio.land(strength);
