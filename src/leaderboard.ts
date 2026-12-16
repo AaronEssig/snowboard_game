@@ -8,6 +8,8 @@ export interface LbRow {
   name: string;
   score: number;
   me: boolean;
+  /** Kennung des Spielers (nur intern, um Ghosts ihrem Platz zuzuordnen) */
+  pub?: string;
 }
 export interface LbView {
   rows: LbRow[];
@@ -40,6 +42,29 @@ export function weekKey(ts: number) {
   const d = new Date(ts);
   const back = (d.getUTCDay() + 6) % 7;
   return dayKey(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back));
+}
+
+/** ein Ghost mit seinem Platz in der heutigen Bestenliste */
+export interface GhostInfo {
+  name: string;
+  score: number;
+  data: string;
+  rank: number;
+}
+
+/**
+ * Platz jedes Ghosts wie in der Tafel "Today". Die Ghosts sind die Besten der heutigen Strecke, nach Punkten geordnet
+ * (der eigene mitgezählt); die Tafel zählt aber auch Läufe ohne Fahrlinie mit. Deshalb dort nachsehen; wer nicht unter
+ * ihren Top 10 steht, kommt in Ghost-Reihenfolge danach. Ohne Tafel (Server antwortet nicht) gilt die Reihenfolge der Ghosts.
+ */
+function rankAll<T extends { pub: string; order: number }>(day: LbView | null, list: T[]): (T & { rank: number })[] {
+  let next = day?.online ? day.rows.length : 0;
+  return list.map((g) => {
+    if (!day?.online) return { ...g, rank: g.order };
+    const i = day.rows.findIndex((r) => r.pub === g.pub);
+    next = i >= 0 ? next : Math.max(next + 1, g.order);
+    return { ...g, rank: i >= 0 ? i + 1 : next };
+  });
 }
 
 function newPid() {
@@ -118,33 +143,52 @@ export class Leaderboard {
     this.pending.clear();
   }
 
-  private ghostMemo: { course: string; at: number; list: { name: string; score: number; data: string }[] } | null = null;
+  /** zuletzt geladene Fahrlinien (pub und Reihenfolge bleiben dabei, damit der Platz später neu gezählt werden kann) */
+  private ghostMemo: { course: string; at: number; list: (GhostInfo & { pub: string; order: number })[] } | null = null;
+
+  /**
+   * Platz jedes Ghosts aus der Tagesliste. Liegt eine frischere Liste im Zwischenspeicher (nach jedem eigenen Lauf wird sie
+   * für die Ergebnis-Karte neu geladen), gilt die: wer gerade jemanden überholt hat, sieht den Ghost gleich mit seinem neuen Platz.
+   */
+  private ranked(course: string, list: (GhostInfo & { pub: string; order: number })[]): GhostInfo[] {
+    const hit = course.slice(0, 10) === dayKey(Date.now()) ? this.cache.get('day') : undefined;
+    const v = hit && performance.now() - hit.at < CACHE_MS && hit.v.online ? hit.v : null;
+    return (v ? rankAll(v, list) : list).map(({ name, score, data, rank }) => ({ name, score, data, rank }));
+  }
 
   /** schon geladene Fahrlinien dieser Strecke, solange sie frisch sind; sonst null (dann ghosts() fragen) */
   ghostsNow(course: string) {
     const m = this.ghostMemo;
-    return m && m.course === course && Date.now() - m.at < 180000 ? m.list : null;
+    return m && m.course === course && Date.now() - m.at < 180000 ? this.ranked(course, m.list) : null;
   }
 
-  /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene) */
-  async ghosts(course: string): Promise<{ name: string; score: number; data: string }[]> {
+  /** die besten Fahrlinien anderer Spieler auf dieser Tagesstrecke (ohne die eigene), mit ihrem Platz in der Tagesliste */
+  async ghosts(course: string): Promise<GhostInfo[]> {
     if (!this.online) return [];
     // nicht vor jedem Lauf alles neu laden: höchstens alle 3 Minuten je Strecke
-    const m = this.ghostMemo;
-    if (m && m.course === course && Date.now() - m.at < 180000) return m.list;
+    const now = this.ghostsNow(course);
+    if (now) return now;
     try {
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 8000);
-      const res = await fetch(`${URL_BASE}/ghosts?course=${encodeURIComponent(course)}`, { signal: ctl.signal });
+      // die Tagesliste gleich mit anfragen (meist liegt sie schon im Zwischenspeicher): daraus kommt der Platz jedes Ghosts
+      const today = course.slice(0, 10) === dayKey(Date.now());
+      const [res, day] = await Promise.all([fetch(`${URL_BASE}/ghosts?course=${encodeURIComponent(course)}`, { signal: ctl.signal }), today ? this.view('day') : null]);
       clearTimeout(to);
       if (!res.ok) return [];
       const d = await res.json();
-      const list = (d.ghosts as { name: string; score: number; pub: string; data: string }[])
+      const all = (d.ghosts as { name: string; score: number; pub: string; data: string }[]).map((g, i) => ({
+        name: String(g.name).slice(0, 24),
+        score: Number(g.score) || 0,
+        pub: String(g.pub),
+        data: String(g.data),
+        order: i + 1,
+      }));
+      const list = rankAll(day, all)
         .filter((g) => !this.st.pub || g.pub !== this.st.pub)
-        .slice(0, 10)
-        .map((g) => ({ name: String(g.name).slice(0, 24), score: Number(g.score) || 0, data: String(g.data) }));
+        .slice(0, 10);
       this.ghostMemo = { course, at: Date.now(), list };
-      return list;
+      return this.ranked(course, list);
     } catch {
       return [];
     }
@@ -182,6 +226,7 @@ export class Leaderboard {
               name: String(r.name).slice(0, 24),
               score: Number(r.score) || 0,
               me: !!this.st.pub && r.pub === this.st.pub,
+              pub: String(r.pub),
             })),
             me: d.me && typeof d.me.rank === 'number' ? { rank: d.me.rank, score: d.me.score } : null,
           };

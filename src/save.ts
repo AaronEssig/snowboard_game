@@ -55,6 +55,11 @@ export interface SaveData {
   sid: string;
   /** höchstes Level, dessen Belohnung schon bezahlt ist; -1 = unbekannt (Spielstand von vor 6.2): dann gilt das heutige Level */
   lvlPaid: number;
+  /**
+   * Läufe nach der Rookie Road (ab Lauf 11) ganz ohne Eingabe: offener Tab, der Countdown fährt weiter. Sie zählen wie
+   * in 6.1.1 überall mit, schieben aber die Belohnungs-Straße nicht weiter (Station = Läufe minus diese).
+   */
+  roadIdle: number;
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -81,6 +86,10 @@ let localKey = SAVE_KEY;
 let loadedFrom = SAVE_KEY;
 /** wer hier zuletzt gespielt hat (Kontoname, leer = Gast); fehlt = der Stand wurde noch nie mit der Plattform abgeglichen */
 const LINKED_KEY = 'shred-park-linked' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+/** in welches Konto der Stand von vor 6.2 auf diesem Gerät eingezogen ist */
+const OLD_KEY = 'shred-park-old' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+/** welcher Gast-Stand im Speicher der Plattform lag, als sich mitten im Spiel jemand anmeldete (siehe seedMark) */
+const SEED_KEY = 'shred-park-seed' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 
 /** noch nie gefahren und nichts verdient: so ein Stand entsteht schon beim ersten Öffnen und zählt wie "kein Stand" */
 const blank = (s: SaveData) => !s.runs && !s.xp && !s.points;
@@ -90,20 +99,54 @@ export function ahead(a: SaveData, b: SaveData) {
   return a.xp - b.xp || a.runs - b.runs || a.rev - b.rev;
 }
 
+/** unter diesem Namen bleibt ein verdrängter Stand liegen: SAVE_KEY~Kennung@Name (Gast: ohne Namen) */
+const parkKey = (user: string | null, sid: string) => SAVE_KEY + '~' + sid + '@' + (user ?? '');
+
+/** Ein Stand weicht einem Stand anderer Herkunft: unter seiner Kennung ablegen, statt ihn zu überschreiben. Liegt dort schon ein weiterer, bleibt der. */
+function park(user: string | null, s: SaveData) {
+  if (!s.sid || blank(s)) return;
+  try {
+    const k = parkKey(user, s.sid);
+    const old = localStorage.getItem(k);
+    if (!old || ahead(s, parseSave(old)) > 0) localStorage.setItem(k, JSON.stringify(s));
+  } catch {
+    /* privater Modus oder Speicher voll */
+  }
+}
+
+/** woran sich genau dieser Stand eines Spielstands wiedererkennen lässt (jedes Speichern zählt rev hoch) */
+const seedMark = (s: SaveData) => [s.sid, s.rev, s.xp, s.runs].join(':');
+
+/** zwei Stände mit verschiedener Kennung stammen nicht voneinander ab */
+const stranger = (a: SaveData, b: SaveData) => !!a.sid && !!b.sid && a.sid !== b.sid;
+
 /**
  * Spielstand mit dem CrazyGames-Konto verbinden (einmal beim Laden, nach dem Start des SDK).
  * Ab dann geht jedes Speichern auch an die Plattform. Rückgabe: der Stand, mit dem weitergespielt wird,
  * wenn es nicht der schon geladene ist; sonst null.
  *
- * Regeln (kein Stand geht verloren, kein Konto bekommt den Stand eines anderen):
+ * Regeln:
  * - Jeder hat seinen eigenen lokalen Stand: Gäste unter SAVE_KEY, ein Konto unter SAVE_KEY@Name.
  *   Es gewinnt der weitere aus lokalem Stand und Plattform (anderes Gerät, oder die Plattform kam nicht mehr zum Speichern).
- *   Ausnahme: Der Stand eines Kontos auf dem Gerät und der bei der Plattform haben verschiedene Kennungen (sid), stammen
+ *   Zwei Zweige desselben Stands (gleiche Kennung, getrennt weitergespielt) werden nicht zusammengeführt: der weitere bleibt.
+ * - Ausnahme: Der Stand eines Kontos auf dem Gerät und der bei der Plattform haben verschiedene Kennungen (sid), stammen
  *   also nicht voneinander ab. Das passiert, wenn die Plattform beim ersten Anmelden hier nichts lieferte (Zeitüberschreitung)
- *   und der Gast-Stand zum Konto-Stand wurde. Dann gilt die Plattform, wie bei jeder Anmeldung; der Gast-Stand bleibt liegen.
+ *   und der Gast-Stand zum Konto-Stand wurde. Dann gilt die Plattform, wie bei jeder Anmeldung. Der verdrängte Stand bleibt
+ *   unter seiner Kennung liegen (parkKey) und kommt zurück, sobald die Plattform wieder einen Stand seiner Herkunft liefert.
+ *   Auf dem Gerät wird dabei nichts überschrieben, auch der Gast-Stand nicht.
+ *   Nicht die Plattform gilt in drei Fällen:
+ *   1. Zweiter Abgleich nach einer Anmeldung mitten im Spiel, und im Speicher liegt noch, was vorher dort lag (er ist
+ *      vielleicht noch der des Gastes): der Stand des Kontos auf dem Gerät bleibt, hochgeladen wird er erst nach dem
+ *      nächsten Abgleich. Ist der Gast-Stand dort weiter, gilt Fall 2.
+ *   2. Die Plattform liefert den Gast-Stand dieses Geräts (sie hat ihn in ein Konto ohne Stand übernommen): der weitere gewinnt.
+ *   3. Der Gast-Stand ist noch von vor 6.2 (ohne Kennung) und in dieses Konto eingezogen (OLD_KEY): der weitere gewinnt.
  * - Erstes Mal mit einem Konto auf diesem Gerät: Hat das Konto noch nichts (oder nur einen leeren Stand, mit dem
  *   nie gefahren wurde), zieht der Gast-Stand ins Konto um (so macht es auch das SDK). Ein Stand von vor 6.2 (da gab es nur das Gerät) wird einmalig auch mit einem
  *   vorhandenen Konto-Stand verglichen; der weitere gewinnt. Der Stand unter SAVE_KEY bleibt dabei liegen.
+ *   Meldet sich ein Gast mitten im Spiel an und schließt es vor dem nächsten Abgleich, steht im Konto nur, was die Plattform
+ *   beim Anmelden übernommen hat. Liegt beim nächsten Start noch genau das dort (SEED_KEY), zieht der Gast-Stand nach.
+ * - Grenze: Scheitert das Laden bei der Plattform, liefert das SDK seinen Zwischenspeicher, und der gilt pro Spiel, nicht
+ *   pro Konto. Nach einem anderen Konto im selben Browser kann das dessen Stand sein; erkennen lässt sich das hier nicht.
  */
 export function linkCloud(cur: SaveData, store: CloudStore, user: string | null): SaveData | null {
   let raw: string | null;
@@ -114,9 +157,11 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
     return null;
   }
   const cloud = raw ? parseSave(raw) : null;
-  // dort liegt genau das, was wir zuletzt selbst geschrieben haben: nach einer Anmeldung mitten im Spiel heißt das,
-  // die Plattform hat den Gast-Stand ins (bis dahin leere) Konto übernommen
-  const ours = raw !== null && raw === cloudSeen;
+  // Zweiter Abgleich in dieser Sitzung (nach einer Anmeldung mitten im Spiel), und im Speicher liegt noch, was vorher
+  // dort lag: Die Plattform hat den Gast-Stand ins (bis dahin leere) Konto übernommen, oder sie hat ihren Speicher noch
+  // nicht gegen den des Kontos getauscht. Unterscheiden lässt sich das nicht.
+  const same = cloudStore !== null && raw === cloudSeen;
+  const ours = same && raw !== null;
   cloudStore = store;
   cloudSeen = raw;
   const key = keyFor(user);
@@ -128,12 +173,39 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   let local: SaveData | null = key === loadedFrom ? cur : null;
   // der eigene Stand dieses Kontos auf dem Gerät (nicht der übernommene Gast-Stand)
   let own = user ? local : null;
+  // was bisher unter diesem Schlüssel lag, und der Gast-Stand, wie er gespeichert ist
+  let had: SaveData | null = null;
+  let guest: SaveData | null = null;
+  // der Gast-Stand ist noch von vor 6.2, und er ist in dieses Konto eingezogen
+  let old = false;
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
+    had = local && !blank(local) ? local : null;
     // ein leerer eigener Stand (einmal angemeldet geöffnet, nie gefahren) zählt wie keiner
-    own = user && local && !blank(local) ? local : null;
-    if (!own && user && (!cloud || blank(cloud) || legacy || ours)) local = read(SAVE_KEY) ?? local;
+    own = user ? had : null;
+    if (user) {
+      const json = localStorage.getItem(SAVE_KEY);
+      guest = json ? parseSave(json) : null;
+      // Die Plattform liefert eine Herkunft, zu der hier noch ein früher verdrängter Stand dieses Kontos liegt: der kommt zurück
+      if (!ours && cloud && cloud.sid && !blank(cloud) && (!own || own.sid !== cloud.sid)) {
+        const pj = localStorage.getItem(parkKey(user, cloud.sid));
+        const parked = pj ? parseSave(pj) : null;
+        if (parked && parked.sid === cloud.sid && !blank(parked)) own = local = parked;
+      }
+    }
+    // Anmeldung mitten im Spiel, und das Spiel wurde vor dem nächsten Abgleich geschlossen: Liegt bei der Plattform noch
+    // genau der Gast-Stand, den sie damals ins Konto übernommen hat, zählt mit, was seither im Gast-Stand dazukam
+    const seeded = !!cloud && !!cloud.sid && !!guest && guest.sid === cloud.sid && localStorage.getItem(SEED_KEY) === seedMark(cloud);
+    if (!own && user && (!cloud || blank(cloud) || legacy || ours || seeded)) {
+      const moved = read(SAVE_KEY);
+      if (moved) {
+        local = moved;
+        // ein Stand von vor 6.2 zieht in ein Konto ein: das merkt sich das Gerät (Ausnahme 3 gilt nur für dieses Konto)
+        if (guest && !guest.sid && !blank(guest) && localStorage.getItem(OLD_KEY) === null) localStorage.setItem(OLD_KEY, user);
+      }
+    }
+    old = !!guest && !guest.sid && localStorage.getItem(OLD_KEY) === user;
     localStorage.setItem(LINKED_KEY, user ?? '');
   } catch {
     /* privater Modus: dann gibt es nur den Stand der Plattform */
@@ -165,20 +237,25 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
       }
     }
   };
-  let foreign = !!own && !!cloud && !blank(cloud) && !!own.sid && !!cloud.sid && own.sid !== cloud.sid;
-  if (foreign) {
-    try {
-      const json = localStorage.getItem(SAVE_KEY);
-      const guest = json ? parseSave(json) : null;
-      // Der Gast-Stand ist noch von vor 6.2 (ohne Kennung): die Kopie stammt von ihm, und für ihn gilt "der weitere gewinnt".
-      if (guest && !guest.sid) foreign = false;
-      // Was in der Sitzung ohne Plattform auf der Kopie dazukam, geht an den Gast-Stand zurück, statt zu verfallen.
-      else if (guest && guest.sid === own!.sid && ahead(own!, guest) > 0) localStorage.setItem(SAVE_KEY, JSON.stringify(own));
-    } catch {
-      /* privater Modus */
-    }
-  }
-  const best = local && cloud ? (foreign || ahead(cloud, local) > 0 ? cloud : local) : local ?? cloud ?? parseSave(null);
+  let best: SaveData;
+  if (local && cloud) {
+    const foreign = !!own && !blank(cloud) && stranger(own, cloud);
+    // bei der Plattform liegt der Gast-Stand dieses Geräts
+    const fromHere = !!guest && !!guest.sid && guest.sid === cloud.sid;
+    // Ausnahme 1: der Speicher ist vielleicht noch nicht der des Kontos. Der Stand des Kontos bleibt, außer der Gast-Stand
+    // dort ist weiter (dann entscheidet Ausnahme 2, so wie beim nächsten Start auch).
+    if (foreign && ours && !(fromHere && ahead(cloud, local) > 0)) best = local;
+    // Ausnahmen 2 und 3 (siehe oben): sonst gilt bei fremder Herkunft die Plattform
+    else if (foreign && !(fromHere || old)) best = cloud;
+    else best = ahead(cloud, local) > 0 ? cloud : local;
+  } else best = local ?? cloud ?? parseSave(null);
+  // ... und solange das so ist, kommt der eigene Stand des Kontos nicht in einen Speicher, in dem nichts oder ein Stand
+  // anderer Herkunft liegt: er landete sonst im Speicher des Gastes. Das Hochladen holt der nächste Abgleich nach.
+  if (same && own && best === own && (!cloud || stranger(own, cloud))) remote = null;
+  // Wer einem Stand anderer Herkunft weicht, bleibt unter seiner Kennung auf dem Gerät liegen
+  if (had && best !== had && stranger(had, best)) park(user, had);
+  // ... und ebenso, was gleich bei der Plattform überschrieben wird
+  if (cloud && remote && best !== cloud && stranger(cloud, best)) park(user, cloud);
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
   return best === cur ? null : best;
@@ -201,6 +278,15 @@ export function cloudMoved() {
 
 /** An- oder Abmeldung mitten im Spiel: bis zum neuen Abgleich (linkCloud) geht nichts mehr an die Plattform */
 export function pauseCloud() {
+  // Meldet sich ein Gast an, übernimmt die Plattform seinen Stand, wie er jetzt bei ihr liegt, in ein Konto ohne Stand.
+  // Was bis zum neuen Abgleich dazukommt, liegt nur im Gast-Stand auf dem Gerät: die Stelle merken (seeded in linkCloud).
+  if (remote && localKey === SAVE_KEY && cloudSeen) {
+    try {
+      localStorage.setItem(SEED_KEY, seedMark(parseSave(cloudSeen)));
+    } catch {
+      /* privater Modus */
+    }
+  }
   remote = null;
 }
 
@@ -236,6 +322,7 @@ export const DEFAULT_SAVE: SaveData = {
   rev: 0,
   sid: '',
   lvlPaid: -1,
+  roadIdle: 0,
 };
 
 const newSid = () => Math.random().toString(36).slice(2, 12);

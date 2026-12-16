@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
 import { Kicker } from './world/features';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, ROOKIE_LEN, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier, CourseCaps, AIR_OF } from './goals';
+import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -23,7 +23,7 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView, dayKey } from './leaderboard';
+import { Leaderboard, LbView, dayKey, GhostInfo } from './leaderboard';
 import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
@@ -143,10 +143,10 @@ export class Game {
   private station: { run: number; r: Reward } | null = null;
   /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
   private toldDaily = false;
-  /** "hoch" kurz vor der Landung gedrückt (Spielzeit): wird direkt nach der Landung ein Sprung */
-  private popBuf = -9;
   /** Stürze in diesem Lauf, weil eine Drehung nicht fertig wurde */
   private lateBails = 0;
+  /** in dieser Sitzung schon erklärt, warum eine Drehung nicht fertig wurde */
+  private toldLate = false;
   /** Lauf-Ziele wurden in diesem Lauf schon eingeblendet (im allerersten Lauf erst nach der ersten Combo) */
   private goalsShown = true;
   private fading = false;
@@ -349,7 +349,8 @@ export class Game {
       if (this.isTouch && PLAY_KEYS.test(e.key)) this.setTouch(false);
       if ((e.key === 'Escape' || e.key === 'p' || e.key === 'P') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown && !e.repeat) this.endKey(e);
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
+      // (eine gehaltene Taste startet nichts: wer auf dem Ergebnis "Menu" mit der Leertaste drückt und sie hält, will ins Menü)
+      if (!e.repeat && (e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
@@ -529,7 +530,7 @@ export class Game {
     this.ghosts.set(others ? [...tracks, ...others.map((o) => ({ ...o, me: false }))] : tracks);
     this.hud.setGhostDots(this.ghosts.dots);
     if (others) return;
-    const got = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
+    const got: GhostInfo[] = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
     if (key !== this.courseKey || !got.length || this.save.ghostsOff) return;
     this.ghosts.set([...tracks, ...got.map((o) => ({ ...o, me: false }))]);
     this.hud.setGhostDots(this.ghosts.dots);
@@ -808,20 +809,20 @@ export class Game {
   }
 
   /**
-   * "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit).
-   * auto = der Countdown ist abgelaufen: dann nie mit Werbung, ein Video kommt nur nach Klick oder Taste.
+   * "Ride again" (Knopf, Taste oder abgelaufener Countdown): zwischen zwei Läufen darf eine Video-Pause kommen,
+   * das SDK begrenzt die Häufigkeit. Bis das Video fertig ist, sind alle Knöpfe gesperrt (adBusy).
    */
-  private async rideAgain(auto = false) {
+  private async rideAgain() {
     if (this.fading || !this.endShown || this.ads.adBusy) return;
     this.stopAuto();
     this.audio.click();
     this.ads.clearBanner('endAd');
     // wer gerade ein Belohnungs-Video gesehen hat, bekommt nicht gleich noch eine Pause
     if (this.doubled) this.adAtRun = this.sessionRuns;
-    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf.
-    // Gezählt wird nur ein Video, das wirklich lief (kein Video frei oder SDK-Wartezeit: beim nächsten Mal wieder fragen)
-    if (!auto && this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
-      if (await this.ads.midgame()) this.adAtRun = this.sessionRuns;
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf (wie 6.1.1)
+    if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
+      this.adAtRun = this.sessionRuns;
+      await this.ads.midgame();
     }
     this.backToTop(true);
   }
@@ -911,26 +912,26 @@ export class Game {
     this.relinkIdle();
   }
 
-  /** Hinweis über Play: Tagesbonus abholbereit (antippen), sonst was morgen wartet. Am ersten Spieltag nur die Ankündigung. */
+  /**
+   * Knopf über Play, nur solange der Tagesbonus abholbereit ist (den gibt es ab dem zweiten Spieltag). Sonst steht dort
+   * allein "New map in": keine Ankündigungen, nichts Dauerhaftes.
+   */
   private dailyChip() {
     const el = $('dailyChip') as HTMLButtonElement;
     const d = dailyState(this.save);
-    const first = this.save.firstDay === d.today;
-    const ready = d.ready && !first;
-    // über Play nur eine Zeile: der Knopf erscheint nur, wenn es wirklich etwas abzuholen gibt
-    const html = ready ? '<svg aria-hidden="true"><use href="#i-gift"/></svg>Daily bonus: <b>Claim</b>' : '';
+    const ready = d.ready && this.save.firstDay !== d.today;
+    // (auf kleinen Bildschirmen steht nur "Claim" neben "New map in", siehe style.css)
+    const html = ready ? '<svg aria-hidden="true"><use href="#i-gift"/></svg><span class="lg">Daily bonus: </span><b>Claim</b>' : '';
     if (el.dataset.h === html) return;
     el.dataset.h = html;
     el.innerHTML = html;
     el.disabled = !ready;
-    // flache Fenster haben nur Platz für eine Zeile: dort zeigt die Zeile entweder den Bonus oder die neue Strecke
-    el.parentElement!.classList.toggle('claim', ready);
+    el.setAttribute('aria-label', ready ? 'Claim daily bonus' : '');
   }
 
   /**
-   * Was bietet die heutige Strecke bis zum Ziel (Halfpipe, XXL-Kicker, längstes Rail, größter Kicker), und wo steht
-   * der Einstiegs-Kicker? Die Strecke entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke
-   * bis zum Ziel durchrechnen (nur die Anordnung).
+   * Was bietet die heutige Strecke bis zum Ziel (Halfpipe, XXL-Kicker), und wo steht der Einstiegs-Kicker? Die Strecke
+   * entsteht stückweise beim Fahren, deshalb einmal eine zweite, gleiche Strecke bis zum Ziel durchrechnen (nur die Anordnung).
    */
   private courseCaps() {
     const c = this.course;
@@ -940,10 +941,7 @@ export class Game {
     const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
     // der mittlere Kicker gleich nach dem Start: das erste Element der Strecke
     const first = probe.sections[0].features[0];
-    // Lauf-Ziele für Grind-Länge und Flugzeit richten sich nach dem längsten Rail und dem größten Kicker vor dem Ziel
-    const rail = Math.max(0, ...probe.sections.flatMap((s) => s.rails).filter((r) => r.pts[0].z + r.total < c.finish).map((r) => r.total));
-    const air = Math.max(0, ...probe.sections.flatMap((s) => s.features).map((f) => (f instanceof Kicker && !f.mini && f.s1 < c.finish ? AIR_OF[f.size] ?? 0 : 0)));
-    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), rail, air, entry: first instanceof Kicker ? first.uc : 0 };
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL'), entry: first instanceof Kicker ? first.uc : 0 };
     return this.caps;
   }
   private caps: (CourseCaps & { seed: number; finish: number; entry: number }) | null = null;
@@ -1127,7 +1125,6 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
-    this.popBuf = -9;
     this.lateBails = 0;
     this.acted = false;
     this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, { ...this.courseCaps(), kmh: this.rider.phys.cruise * 3.6 });
@@ -1241,14 +1238,14 @@ export class Game {
       const r = this.rider.phys;
       const name = this.rider.phys.rail?.name ?? this.lastRailName;
       const pts = grindPts(r.grindT);
-      this.goals.grind(r.grindLen);
+      this.goals.grind(r.grindT);
       this.hud.refreshGoals(this.goals.list);
       if (this.state === 'ride' && !this.finished) this.mission('grinds');
       this.addTrick(name, pts, { small: true });
     };
     ph.onSlam = () => {
       this.audio.bonk();
-      this.doBail('Hit the side');
+      this.doBail('Slammed');
     };
     ph.onBonk = () => {
       this.log({ ev: 'bonk' });
@@ -1298,8 +1295,6 @@ export class Game {
     if (ph.bailT > 0) return;
     if (ph.mode === 'air' && tr.plan) {
       const got = tr.input(s);
-      // zu knapp vor dem Boden: "hoch" ist dann als Sprung gleich nach der Landung gemeint
-      if (!got && s === 'up' && tr.left < 0.3) this.popBuf = this.t;
       if (!got) return;
       this.audio.swish(s, tr.moves);
       this.hud.setLive(tr.liveName());
@@ -1435,18 +1430,19 @@ export class Game {
     const err = Math.max(le.tilt, tr.usedSpin ? le.yaw : 0);
     if (res && !res.bail && err > 0.95) {
       res.bail = true;
-      res.bailReason = 'Landed sideways';
+      res.bailReason = 'Under-rotated';
       res.points = 0;
     }
     this.log({ ev: 'land', impact: +l.impact.toFixed(1), zone: l.onLandingZone, trick: res?.name, pts: res?.points, bail: res?.bail ? res.bailReason : undefined, sketchy: res?.sketchy, perfect: res?.perfect, err: +err.toFixed(2) });
     if (res?.bail) {
       this.doBail(res.bailReason);
-      // zweimal im Lauf nicht fertig gedreht: einmal sagen, woran es liegt
-      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2) this.hud.showHint(this.isTouch ? 'Tip: swipe as soon as you take off, not just before landing' : 'Tip: start spins and flips as soon as you take off', 4);
+      // zweimal im Lauf nicht fertig gedreht: sagen, woran es liegt (einmal je Sitzung, sonst wird es zur Dauer-Meldung)
+      if (/not finished/.test(res.bailReason) && ++this.lateBails === 2 && !this.toldLate) {
+        this.toldLate = true;
+        this.hud.showHint(this.isTouch ? 'Tip: swipe as soon as you take off, not just before landing' : 'Tip: start spins and flips as soon as you take off', 4);
+      }
       return;
     }
-    if (this.t - this.popBuf < 0.3 && this.state === 'ride' && !this.finished) this.popReq = true;
-    this.popBuf = -9;
     this.rider.onLanded(this.rider.isSwitchLanding());
     const strength = Math.min(1, l.impact / 14);
     this.audio.land(strength);
@@ -1769,7 +1765,7 @@ export class Game {
         $('runAgainBtn').style.setProperty('--auto', String(Math.min(1, 1 - this.autoT / AUTO_AGAIN)));
         if (this.autoT <= 0) {
           this.stopAuto();
-          this.rideAgain(true);
+          this.rideAgain();
         }
       }
     }
@@ -1859,8 +1855,12 @@ export class Game {
     this.goals.finish();
     this.save.runs++;
     // Station der Belohnungs-Straße gleich hier gutschreiben: der Laufzähler wird jetzt gespeichert,
-    // die Auswertung kommt erst 0,8 s später (wer dazwischen schließt, bekäme die Station sonst nie)
-    this.station = rookieAt(this.save.runs);
+    // die Auswertung kommt erst 0,8 s später (wer dazwischen schließt, bekäme die Station sonst nie).
+    // Nach der Rookie Road schiebt ein Lauf ganz ohne Eingabe die Straße nicht weiter: ein offener Tab, in dem der
+    // Countdown einen Lauf nach dem anderen startet, holt sonst alle 5 Läufe 5.000 Flocken und Kisten ab.
+    const idle = !this.acted && this.save.runs > ROOKIE_LEN;
+    if (idle) this.save.roadIdle++;
+    this.station = idle ? null : rookieAt(this.save.runs - this.save.roadIdle);
     if (this.station) this.grant(this.station.r);
     for (const n of [1, 2, 3, 5, 7, 10]) if (this.save.runs >= n) this.funnel?.hit('run' + n);
     this.rodeOn = localDay();
@@ -1936,7 +1936,8 @@ export class Game {
     } else if (todayGift) reward = ['today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`];
     this.showXp(before, after, this.save.xp - this.xpAtStart, ups, xpBoost, reward);
     // zweite Zeile: immer das nächste Ziel. Erst das Tagesziel, danach die nächste Station der Belohnungs-Straße.
-    const next = rookieNext(this.save.runs);
+    const road = this.save.runs - this.save.roadIdle;
+    const next = rookieNext(road);
     const row = (cls: string, head: string, text: string) => {
       const li = document.createElement('li');
       li.className = cls;
@@ -1947,7 +1948,7 @@ export class Game {
     };
     if (runsToday < RUN_GOAL) row('today', `Today ${runsToday}/${RUN_GOAL}`, `${RUN_GOAL - runsToday} more: +${fmt(TODAY_BONUS)} flakes`);
     else if (todayGift && reward && reward[0] !== 'today got') row('today got', `${RUN_GOAL} runs today`, `+${fmt(TODAY_BONUS)} flakes`);
-    else if (next.run - this.save.runs > 1) row('today', `Run ${next.run}`, `${next.run - this.save.runs} more: ${rewardText(next.r)}`);
+    else if (next.run - road > 1) row('today', `Run ${next.run + this.save.roadIdle}`, `${next.run - road} more: ${rewardText(next.r)}`);
     else $('runToday').replaceChildren();
     $('runRookie').classList.add('hidden');
     if (rookie) {
@@ -1976,7 +1977,7 @@ export class Game {
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
     const goldNext = isGolden(this.save.runs + 1);
-    if (next.run === this.save.runs + 1) this.goalLine(`Finish run ${next.run}: <b>${next.r.kind === 'points' ? '+' : ''}${rewardText(next.r)}</b>`);
+    if (next.run === road + 1) this.goalLine(`Finish run ${this.save.runs + 1}: <b>${next.r.kind === 'points' ? '+' : ''}${rewardText(next.r)}</b>`);
     else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);
@@ -2016,13 +2017,12 @@ export class Game {
     const nextMult = 1 + streakBonus(this.chain + 1);
     again.innerHTML = `Ride again<small>+${Math.round((nextMult - 1) * 100)}% flakes</small>`;
     if (streakPts > 0) this.streakLine(`${this.chain} runs in a row: <b>+${fmt(streakPts)}</b> flakes`);
-    // von selbst weiter nur, wenn in diesem Lauf wirklich jemand gefahren ist: ein offen gelassener Tab
-    // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
-    this.autoT = this.acted ? AUTO_AGAIN : -1;
+    // von selbst weiter nach AUTO_AGAIN Sekunden, wie in 6.1.1
+    this.autoT = AUTO_AGAIN;
     this.endAt = performance.now();
     this.endDown = false;
     again.style.setProperty('--auto', '0');
-    again.classList.toggle('auto', this.acted);
+    again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
@@ -2254,15 +2254,18 @@ const GHOST_KEY = 'shred-park-ghosts' + ((import.meta.env.VITE_SAVE_SUFFIX as st
 const DEMO_GHOSTS = !!import.meta.env.VITE_DEMO_GHOSTS;
 const DEMO_COURSE = '2026-12-15:0';
 let demoCache: { name: string; score: number; data: string }[] | null = null;
-async function demoGhosts() {
-  if (demoCache) return demoCache;
-  try {
-    const res = await fetch('./demo-ghosts.json');
-    demoCache = res.ok ? await res.json() : [];
-  } catch {
-    demoCache = [];
+async function demoGhosts(): Promise<GhostInfo[]> {
+  if (!demoCache) {
+    try {
+      const res = await fetch('./demo-ghosts.json');
+      demoCache = res.ok ? await res.json() : [];
+    } catch {
+      demoCache = [];
+    }
   }
-  return demoCache!;
+  // Platz wie in einer Tagesliste nur aus diesen Testspielern
+  const all = demoCache!;
+  return all.map((g) => ({ ...g, rank: 1 + all.filter((o) => o.score > g.score).length }));
 }
 
 function ownGhosts(): Record<string, { s: number; d: string }> {

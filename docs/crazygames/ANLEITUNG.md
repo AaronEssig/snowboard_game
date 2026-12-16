@@ -18,7 +18,7 @@ Die englischen Texte für das Formular (Beschreibung, Steuerung, Tags) stehen in
 1. **Konto:** Öffne <https://developer.crazygames.com> und melde dich an.
 2. **Neues Spiel anlegen:** Im Developer Portal ein neues Spiel einreichen. Name: `Shred Park`.
 3. **Build hochladen:** Als Typ **HTML5** wählen und `shred-park-crazygames.zip` hochladen.
-4. **Im Preview-Tool testen:** einmal spielen. Im QA-Tool zusätzlich einmal als Gast spielen, dann anmelden: der Fortschritt muss bleiben (leeres Konto) oder der Stand des Kontos erscheinen.
+4. **Im Preview-Tool testen:** einmal spielen. Im QA-Tool zusätzlich einmal als Gast spielen, dann anmelden: der Fortschritt muss bleiben (leeres Konto) oder der Stand des Kontos erscheinen. Dabei notieren, ob die Seite beim Anmelden neu lädt (das ließ sich ohne die echte Plattform nicht prüfen).
    - Lädt das Spiel, kommt das Startmenü mit dem pinken Streifen und **Play**?
    - Eine Abfahrt fahren, Tricks machen, Ergebnis-Karte ansehen.
    - Im Basic Launch ist Werbung aus. Dann zeigt das Spiel **keine** Werbe-Knöpfe (kein „Double it", keine grüne „FREE“-Kachel, keine Banner). Das ist so gewollt: CrazyGames lehnt Knöpfe ab, die nichts tun.

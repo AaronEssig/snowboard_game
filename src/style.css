@@ -1040,10 +1040,6 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   /* drei Zeilen auf einmal: nächstes Ziel und Mission teilen sich eine Zeile */
   #runEnd.full .e-today { grid-column: 1; }
   #runEnd.full .e-miss { grid-column: 2; }
-  /* zwei der drei Zeilen (Belohnung, nächstes Ziel, Mission): die beiden teilen sich eine Zeile; die leere Liste ist ausgeblendet */
-  #runEnd.two #runUps, #runEnd.two #runUps:empty ~ #runToday { grid-column: 1; }
-  #runEnd.two #runUps:not(:empty) ~ #runToday, #runEnd.two #runMissions { grid-column: 2; }
-  #runEnd.two #runUps, #runEnd.two #runToday, #runEnd.two #runMissions { grid-template-columns: 1fr; align-self: stretch; }
   /* volle Karte: "Best trick" weicht, sonst stehen die Knöpfe unter dem Rand */
   #runEnd.full .e-trick, #runEnd.two .e-trick { display: none; }
   .daily-card { gap: 8px; padding: 26px 16px 14px; }
@@ -1084,6 +1080,14 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .mtile img { width: 56px; height: 56px; }
 }
 
+/* zwei der drei Zeilen (Belohnung, nächstes Ziel, Mission): die beiden teilen sich eine Zeile; die leere Liste ist ausgeblendet.
+   Nur wo dafür Breite da ist: in sehr schmalen, niedrigen Fenstern (320×450) würde die Karte sonst breiter als das Fenster. */
+@media (max-height: 520px) and (min-width: 480px) {
+  #runEnd.two #runUps, #runEnd.two #runUps:empty ~ #runToday { grid-column: 1; }
+  #runEnd.two #runUps:not(:empty) ~ #runToday, #runEnd.two #runMissions { grid-column: 2; }
+  #runEnd.two #runUps, #runEnd.two #runToday, #runEnd.two #runMissions { grid-template-columns: 1fr; align-self: stretch; }
+}
+
 /* sehr flache Handys quer: Ergebnis-Karte enger, damit "Ride again" ohne Scrollen sichtbar ist */
 @media (max-height: 420px) {
   #runEnd { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
@@ -1120,7 +1124,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 .m-next b { color: #3a3ad0; font-weight: 900; }
 
 /* Ergebnis auf niedrigen Bildschirmen (nicht die Handy-quer-Ansicht): enger, damit "Ride again" sichtbar bleibt */
-@media (min-height: 521px) and (max-height: 860px) {
+@media (min-height: 520.05px) and (max-height: 860px) {
   .e-card { gap: 7px; padding-top: 14px; padding-bottom: 12px; }
   .e-title { font-size: 46px; -webkit-text-stroke-width: 8px; }
   .e-score b { font-size: 50px; }
@@ -1134,7 +1138,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 }
 
 /* kleine Handys hochkant (360×640 bis 412×732) mit allen drei Zeilen: "Best trick" weicht, damit "Menu" (und das Banner) im Bild bleibt */
-@media (max-width: 700px) and (min-height: 521px) and (max-height: 760px) {
+@media (max-width: 700px) and (min-height: 520.05px) and (max-height: 760px) {
   #runEnd.full .e-card, #runEnd.two .e-card { gap: 5px; padding-top: 10px; padding-bottom: 10px; }
   #runEnd.full .e-title, #runEnd.two .e-title { font-size: 40px; }
   #runEnd.full .e-trick, #runEnd.two .e-trick { display: none; }
@@ -1176,8 +1180,11 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .e-btns .b-play { font-size: 20px; }
 }
 /* niedrige Fenster, die nicht quer-flach sind (320×568 am Handy, 1024×576 bis 1060×600 im CrazyGames-Rahmen am Laptop):
-   "Ride again" oben, darunter teilen sich Video-Knopf und "Menu" eine Zeile */
-@media (min-height: 521px) and (max-height: 600px) {
+   "Ride again" oben, darunter teilen sich Video-Knopf und "Menu" eine Zeile.
+   Untergrenzen mit ,05 (hier und überall im Blatt): bei 125 % Anzeige-Skalierung gibt es Fensterhöhen wie 600,8 px, und
+   zwischen "max-height: 600px" und "min-height: 601px" griff dann keine der beiden Regeln. Nicht kleiner als ,05: Chrome
+   vergleicht mit 1/64 px Spielraum, bei ",01" gälten bei genau 600 px beide Regeln. */
+@media (min-height: 520.05px) and (max-height: 600px) {
   #runEnd { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
   .e-card, #runEnd.full .e-card, #runEnd.two .e-card { gap: 4px; padding-top: 8px; padding-bottom: 8px; }
   .e-title, #runEnd.full .e-title, #runEnd.two .e-title { font-size: 34px; }
@@ -1192,14 +1199,14 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .e-btns .b-sec { order: 2; grid-column: 1 / -1; height: 46px; }
   .e-btns .b-ad.big:not(.hidden) ~ .b-sec { grid-column: 2; width: 76px; font-size: 18px; }
 }
-@media (min-width: 701px) and (min-height: 521px) and (max-height: 600px) {
+@media (min-width: 700.05px) and (min-height: 520.05px) and (max-height: 600px) {
   .e-btns .b-ad.big, #runEnd.full .e-btns .b-ad.big { padding: 0 14px; font-size: 17px; gap: 8px; }
   .e-btns .b-ad.big span { white-space: nowrap; }
   .e-btns .b-ad.big b { font-size: 22px; }
   .e-btns .b-ad.big:not(.hidden) ~ .b-sec { width: 110px; font-size: 20px; }
 }
 /* breite Fenster mit 601 bis 700 px Höhe (CrazyGames-Rahmen auf 1536×864): mit allen Zeilen stand "Menu" unter dem Rand */
-@media (min-width: 701px) and (min-height: 601px) and (max-height: 700px) {
+@media (min-width: 700.05px) and (min-height: 600.05px) and (max-height: 700px) {
   #runEnd { padding-top: calc(8px + var(--safe-t)); padding-bottom: calc(8px + var(--safe-b)); }
   #runEnd.full .e-card, #runEnd.two .e-card { gap: 5px; padding-top: 10px; padding-bottom: 10px; }
   #runEnd.full .e-title, #runEnd.two .e-title { font-size: 40px; }
@@ -1233,7 +1240,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .h-goals .gmark { width: 14px; height: 14px; border-width: 2px; }
 }
 /* Handy hochkant: Fortschritt als schmale Leiste ganz oben, darunter Punkte links und Pause rechts */
-@media (max-width: 700px) and (min-height: 521px) {
+@media (max-width: 700px) and (min-height: 520.05px) {
   .h-prog { top: calc(10px + var(--safe-t)); left: calc(14px + var(--safe-l)); right: calc(14px + var(--safe-r)); width: auto; transform: none; gap: 6px; }
   .h-prog .bar { height: 12px; border-width: 2px; }
   .h-prog .bar em { width: 20px; height: 20px; border-width: 3px; }
@@ -1245,7 +1252,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
   .h-goal { top: calc(172px + var(--safe-t)); }
 }
 /* Handy hochkant: Menü-Leiste oben passt in die Breite, Version nicht mehr auf den Knöpfen */
-@media (max-width: 700px) and (min-height: 521px) {
+@media (max-width: 700px) and (min-height: 520.05px) {
   .m-top { gap: 6px; }
   .chip-st { height: 40px; padding: 0 10px 0 7px; border-width: 3px; border-radius: 13px; gap: 5px; }
   .chip-st svg { width: 20px; height: 20px; }
@@ -1306,30 +1313,49 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 #runAgainBtn { position: relative; isolation: isolate; }
 #runAgainBtn small { position: absolute; top: -11px; right: -8px; padding: 3px 9px 4px; border-radius: 999px; background: #fff; border: 3px solid var(--ink); font: 900 12px/1 var(--body); color: var(--pink); letter-spacing: 0.02em; text-transform: none; transform: rotate(4deg); white-space: nowrap; }
 #runAgainBtn.auto::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, rgba(255, 255, 255, 0.45) calc(var(--auto, 0) * 100%), transparent 0); z-index: -1; pointer-events: none; }
+/* Schmale, niedrige Fenster (unter 480 px breit, höchstens 520 px hoch, etwa 320×450 oder ein geteilter Bildschirm):
+   Die Rang-Zeile zeigt nur den Platz (mit Text schob sie die Karte über den rechten Rand), die Spalten dürfen schmaler
+   werden als ihr Inhalt, und die drei Knöpfe bekommen kleinere Beschriftungen, damit nichts aus seinem Knopf läuft. */
+@media (max-height: 520px) and (max-width: 479.95px) {
+  .e-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; padding-left: 12px; padding-right: 12px; }
+  .e-rank { padding: 5px; }
+  .e-rank .rk-txt { display: none; }
+  .e-btns { gap: 6px; }
+  .e-btns .b-sec { flex-basis: 62px; font-size: 16px; }
+  .e-btns .b-ad.big { flex-direction: column; justify-content: center; gap: 2px; padding: 0 6px; font-size: 13px; line-height: 1; }
+  .e-btns .b-ad.big svg { display: none; }
+  .e-btns .b-ad.big b { margin: 0; font-size: 17px; }
+  .e-btns .b-play { padding: 0 6px; font-size: 17px; }
+  #runAgainBtn small { right: -4px; padding: 2px 6px 3px; font-size: 10px; }
+}
 .e-near .streak { color: #e5531a; }
 .e-near .streak b { color: #e5531a; }
 /* Handy hochkant: unter der Leiste steht der Punktestand, Beschriftung nur kurz am Start */
-@media (max-width: 700px) and (min-height: 521px) { .h-prog .bar .lastrun span { animation: gdot-hide 0.4s 3.5s forwards; } }
+@media (max-width: 700px) and (min-height: 520.05px) { .h-prog .bar .lastrun span { animation: gdot-hide 0.4s 3.5s forwards; } }
 @keyframes gdot-hide { to { opacity: 0; visibility: hidden; } }
 
-/* Handy quer und kleine Handys hochkant: über Play ist nur Platz für eine Zeile. Liegt der Tagesbonus bereit, steht er dort, sonst "New map in". */
+/* Handy quer und kleine Handys hochkant: über Play ist nur Platz für eine Zeile. "New map in" bleibt immer stehen;
+   liegt der Tagesbonus bereit, steht daneben nur kurz "Claim". */
 @media (max-height: 520px), (max-width: 700px) and (max-height: 700px) {
-  .m-info { flex-wrap: nowrap; margin-bottom: 10px; }
-  .m-info .m-gift:disabled, .m-info.claim .m-day { display: none; }
+  .m-info { flex-wrap: nowrap; margin-bottom: 10px; gap: 6px; }
+  .m-gift .lg { display: none; }
+  .m-info .m-day, .m-info .m-gift { font-size: 13px; padding-inline: 9px; }
+  .m-info .m-gift { gap: 4px; }
+  .m-info .m-gift svg { width: 14px; height: 14px; }
 }
 /* Handy hochkant mit Banner: die Höhen-Grenze der Bestenliste gilt nur für das große Banner am PC.
    Hier hat sie die Liste auf 360×640 auf 2 px zusammengedrückt. */
-@media (max-width: 700px) and (min-height: 521px) {
+@media (max-width: 700px) and (min-height: 520.05px) {
   body.ad-menu .m-lb { max-height: none; }
 }
 /* Kleine Handys hochkant: das Logo steht in einer Zeile, damit die Bestenliste Platz behält
    (bis 600 px Höhe immer, bis 680 px, wenn unten das Banner steht) */
-@media (max-width: 700px) and (min-height: 521px) and (max-height: 600px) {
+@media (max-width: 700px) and (min-height: 520.05px) and (max-height: 600px) {
   .logo { flex-direction: row; justify-content: center; gap: 0.22em; }
   .logo span { font-size: clamp(34px, 11.5vw, 46px); -webkit-text-stroke-width: 8px; text-shadow: 0 5px 0 var(--ink); }
   .logo .l2 { margin-left: 0; }
 }
-@media (max-width: 700px) and (min-height: 601px) and (max-height: 680px) {
+@media (max-width: 700px) and (min-height: 600.05px) and (max-height: 680px) {
   body.ad-menu .logo { flex-direction: row; justify-content: center; gap: 0.22em; }
   body.ad-menu .logo span { font-size: clamp(34px, 11.5vw, 46px); -webkit-text-stroke-width: 8px; text-shadow: 0 5px 0 var(--ink); }
   body.ad-menu .logo .l2 { margin-left: 0; }
@@ -1369,12 +1395,13 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
   .daily-card:has(#dailyDouble:not(.hidden)) #dailyDouble { grid-column: 2; }
 }
 /* schmale Handys hochkant: die Leiste oben rückt an den Rand, damit auch sechsstellige Zahlen und der Ton-Knopf passen */
-@media (max-width: 400px) and (min-height: 521px) {
+@media (max-width: 400px) and (min-height: 520.05px) {
   .m-top { left: calc(10px + var(--safe-l)); right: calc(10px + var(--safe-r)); gap: 4px; }
   .chip-st { padding: 0 10px 0 7px; gap: 5px; }
 }
-/* schmalste Handys hochkant (320 px): die Leiste oben noch enger, sonst rutscht der Ton-Knopf aus dem Bild */
-@media (max-width: 340px) and (min-height: 521px) {
+/* schmale Handys hochkant (320 bis 374 px, darunter das häufige 360): die Leiste oben noch enger, sonst rutscht der Ton-Knopf
+   mit sechsstelligen Zahlen aus dem Bild */
+@media (max-width: 374px) and (min-height: 520.05px) {
   .m-top { left: calc(8px + var(--safe-l)); right: calc(8px + var(--safe-r)); gap: 4px; }
   .chip-st { padding: 0 6px 0 4px; gap: 3px; }
   .chip-st svg { width: 16px; height: 16px; }
