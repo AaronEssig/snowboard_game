@@ -12,7 +12,7 @@ Spend your snowflakes on faster boards with more pop and spin, from the Rental P
 
 Features:
 - One new track every day, the same for everyone: a fair daily leaderboard
-- Ghost riders: race your own last run and today's top 10
+- Ghost riders: race your own last run and today's top 10, each with their place on the name tag
 - 5 worlds that change every run, one with real snowfall
 - One-thumb controls: swipe for spins, flips and grabs
 - Combo multiplier up to ×3 and an ON FIRE mode with ×1.5 points
