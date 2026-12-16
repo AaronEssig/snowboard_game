@@ -20,7 +20,7 @@ Kicker springen automatisch ab und haben eine Landehilfe. Wer nicht lenkt, folgt
 
 `src/ads.ts` nutzt das CrazyGames SDK v3, wenn es geladen ist:
 
-- Video zwischen zwei Läufen (Midgame) nur, wenn der Spieler selbst „Ride again“ drückt (nie beim automatischen Weiterfahren), frühestens ab Lauf 6 und höchstens jeden zweiten Lauf
+- Video zwischen zwei Läufen (Midgame) bei „Ride again“ (Knopf, Taste oder abgelaufener Countdown, wie in 6.1.1), frühestens ab Lauf 6 und höchstens jeden zweiten Lauf; wie oft wirklich eins kommt, regelt das SDK
 - Solange eine Werbung angefragt ist oder läuft, ist das Spiel gesperrt, und während sie läuft, ist es stumm; kommt keine Antwort, geht es nach 15 Sekunden von selbst weiter (startet das Video danach doch noch, hält die Fahrt an und die Belohnung wird nachgereicht)
 - Belohnungs-Videos: „Double it“ auf der Ergebnis-Karte und eine Gratis-Kiste im Menü (alle 10 Minuten)
 - Banner nur im Menü und auf der Ergebnis-Karte, nie während der Fahrt

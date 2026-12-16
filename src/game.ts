@@ -809,20 +809,20 @@ export class Game {
   }
 
   /**
-   * "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit).
-   * auto = der Countdown ist abgelaufen: dann nie mit Werbung, ein Video kommt nur nach Klick oder Taste.
+   * "Ride again" (Knopf, Taste oder abgelaufener Countdown): zwischen zwei Läufen darf eine Video-Pause kommen,
+   * das SDK begrenzt die Häufigkeit. Bis das Video fertig ist, sind alle Knöpfe gesperrt (adBusy).
    */
-  private async rideAgain(auto = false) {
+  private async rideAgain() {
     if (this.fading || !this.endShown || this.ads.adBusy) return;
     this.stopAuto();
     this.audio.click();
     this.ads.clearBanner('endAd');
     // wer gerade ein Belohnungs-Video gesehen hat, bekommt nicht gleich noch eine Pause
     if (this.doubled) this.adAtRun = this.sessionRuns;
-    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf.
-    // Gezählt wird nur ein Video, das wirklich lief (kein Video frei oder SDK-Wartezeit: beim nächsten Mal wieder fragen)
-    if (!auto && this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
-      if (await this.ads.midgame()) this.adAtRun = this.sessionRuns;
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf (wie 6.1.1)
+    if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
+      this.adAtRun = this.sessionRuns;
+      await this.ads.midgame();
     }
     this.backToTop(true);
   }
@@ -1767,7 +1767,7 @@ export class Game {
         $('runAgainBtn').style.setProperty('--auto', String(Math.min(1, 1 - this.autoT / AUTO_AGAIN)));
         if (this.autoT <= 0) {
           this.stopAuto();
-          this.rideAgain(true);
+          this.rideAgain();
         }
       }
     }
@@ -2014,13 +2014,12 @@ export class Game {
     const nextMult = 1 + streakBonus(this.chain + 1);
     again.innerHTML = `Ride again<small>+${Math.round((nextMult - 1) * 100)}% flakes</small>`;
     if (streakPts > 0) this.streakLine(`${this.chain} runs in a row: <b>+${fmt(streakPts)}</b> flakes`);
-    // von selbst weiter nur, wenn in diesem Lauf wirklich jemand gefahren ist: ein offen gelassener Tab
-    // (die Spurhilfe bringt den Fahrer auch ohne Eingabe ins Ziel) bleibt auf dem Ergebnis stehen
-    this.autoT = this.acted ? AUTO_AGAIN : -1;
+    // von selbst weiter nach AUTO_AGAIN Sekunden, wie in 6.1.1
+    this.autoT = AUTO_AGAIN;
     this.endAt = performance.now();
     this.endDown = false;
     again.style.setProperty('--auto', '0');
-    again.classList.toggle('auto', this.acted);
+    again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
     this.countUp($('runTotal'), 0, total, Math.min(1.4, 0.5 + total / 20000));
     $('runNext').innerHTML = '';
