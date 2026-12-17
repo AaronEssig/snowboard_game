@@ -20,7 +20,7 @@ Abgeleitet (belegt aus den Zahlen):
 - **Der Verlust liegt fast ganz zwischen "play" und "run1".** Von denen, die Lauf 1 beenden, fahren gleich viele einen zweiten: 67 % / 67 % / 65 %. Danach ist 6.2.1 schwächer (3 von 2: 78 / 72 / 62 %), aber bei 45 Spielern ist das Zufall möglich.
 - **6.2 gegen 6.1.1 ist kein Zufall:** 12 Punkte bei rund 2,9 Standardfehlern. 6.2.1 allein: 13 Punkte, aber nur 1,9 Standardfehler (53 Spieler). Zusammen 6.2 + 6.2.1: 70 % bei 3,3 Standardfehlern.
 - **6.2.1 hat den ersten Lauf fast ganz auf 6.1.1 zurückgesetzt und trotzdem 69 %.** Also sitzt die Ursache entweder in dem, was 6.2 und 6.2.1 gemeinsam haben und 6.1.1 nicht, oder außerhalb des Spiels.
-- Um 82 % von 70 % sicher zu unterscheiden, reichen rund 70 Spieler mit "Play"; für 82 % gegen 76 % braucht es rund 420.
+- Wie viele Spieler mit "Play" eine neue Version braucht, verglichen mit den 323 von 6.1.1: Damit ein Rückgang von 82 % auf 70 % mit 80 % Sicherheit auffällt, rund 150. Mit 70 Spielern fällt er nur in jedem zweiten Fall auf. Ein kleinerer Rückgang auf 76 % ist gegen 6.1.1 kaum sicher zu erkennen (rund 370 Spieler für jeden zweiten Fall).
 
 ## 2. Was 6.2/6.2.1 im ersten Lauf noch anders machten als 6.1.1
 
@@ -137,6 +137,8 @@ Alle Zahlen gelten für den letzten Stand (nach dem Review), lokal mit nachgebau
 - `input.ts`, `physics.ts`, `src/rider/*`, `src/world/*` gegen 6.1.1: kein Unterschied.
 
 ## 7. Offen: was die Live-Zahlen entscheiden
+
+Belastbar erst ab rund 150 Spielern mit "Play" je Version (Abschnitt 1).
 
 | 6.2.2 live | 6.2.3 live | heißt |
 |---|---|---|
