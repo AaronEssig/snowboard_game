@@ -114,7 +114,7 @@ Wie bisher, dazu `tr` je Ghost und `"api": 7`. Ghosts versteckter Spieler fehlen
 
 ### POST /event
 
-`{ "ev": "trophy_shown", "v": "7.0.0", "dev": "d" }` → `{ "ok": true }`. `dev` ist freiwillig; nur `d` und `m` werden nach Gerät gezählt, alles andere zählt wie bisher nur in `funnel` und `funnel_v`. Der alte Worker antwortet auf die vier neuen Ereignisse mit 422 (das Spiel schickt Ereignisse ohne auf die Antwort zu warten).
+`{ "ev": "trophy_shown", "v": "7.0.0", "dev": "d" }` → `{ "ok": true }`. `dev` ist freiwillig; nur `d` und `m` werden nach Gerät gezählt, alles andere zählt wie bisher nur in `funnel` und `funnel_v`. Der alte Worker antwortet auf die neuen Ereignisse mit 422 (das Spiel schickt Ereignisse ohne auf die Antwort zu warten).
 
 ### GET /stats (Header `x-stats-key`)
 
