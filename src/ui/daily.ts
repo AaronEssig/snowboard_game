@@ -20,12 +20,10 @@ export class DailyBox {
   constructor() {
     this.claim.addEventListener('click', () => this.press(false));
     this.dbl.addEventListener('click', () => this.press(true));
-    // Leertaste auf einem der Knöpfe: die Eingabe schluckt sie für das Spiel (Input, preventDefault), der Browser drückt dann nicht selbst
+    // Eine noch gehaltene Taste drückt hier nichts: ein Enter, das auf der Ergebnis-Karte "Menu" gedrückt hat und noch
+    // unten ist, holte sonst den Bonus ab, bevor man das Fenster gesehen hat (der Browser drückt den Knopf bei jeder Wiederholung)
     this.el.addEventListener('keydown', (e) => {
-      // Eine noch gehaltene Taste drückt hier nichts: ein Enter, das auf der Ergebnis-Karte "Menu" gedrückt hat und noch
-      // unten ist, holte sonst den Bonus ab, bevor man das Fenster gesehen hat (der Browser drückt den Knopf bei jeder Wiederholung)
-      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
-      else if (e.key === ' ' && e.target instanceof HTMLButtonElement) e.target.click();
+      if (e.repeat && e.key === 'Enter') e.preventDefault();
     });
   }
 

@@ -4,7 +4,7 @@ Stand 17.12. mittags. Verglichen: 6.1.1 (`4c9d643`), 6.2.1 (`b448578`), 6.2.2 (`
 
 ## Ergebnis in einem Absatz
 
-Im Code von 6.2 und 6.2.1 gibt es **keinen** Unterschied, der allein 12 Prozentpunkte weniger beendete erste Läufe auf allen Geräten erklärt. Belegt ist: In 6.2.2 und 6.2.3 ist der erste Lauf eines neuen Spielers Bild für Bild gleich wie in 6.1.1 (Position, Punkte, Hinweise, Tutorial, Ziele, Trichter-Ereignisse). Übrig blieb nur das Schreiben ins CrazyGames-Konto während der Fahrt; 6.2.3 verschiebt es an die Ziellinie. Vermutet (nicht belegt) sind drei Ursachen: (1) iPhone-Ton in 6.2/6.2.1, (2) etwas, das CrazyGames wegen der Konto-Speicherung anders macht, (3) gar nichts im Spiel, sondern Tageszeit und Publikum der kurzen Messfenster. Was davon stimmt, zeigt der Trichter von 6.2.2 und 6.2.3 (Fragen unten).
+Im Code von 6.2 und 6.2.1 gibt es **keinen** Unterschied, der allein 12 Prozentpunkte weniger beendete erste Läufe auf allen Geräten erklärt. Belegt ist: In 6.2.2 und 6.2.3 ist der erste Lauf eines neuen Spielers Bild für Bild gleich wie in 6.1.1 (Position, Punkte, Hinweise, Tutorial, Ziele, Trichter-Ereignisse). Übrig blieb nur das Schreiben ins CrazyGames-Konto während der Fahrt; 6.2.3 verschiebt es im ersten Lauf an die Ziellinie. Vermutet (nicht belegt) sind drei Ursachen: (1) iPhone-Ton in 6.2/6.2.1, (2) etwas, das CrazyGames wegen der Konto-Speicherung anders macht, (3) gar nichts im Spiel, sondern Tageszeit und Publikum der kurzen Messfenster. Was davon stimmt, zeigt der Trichter von 6.2.2 und 6.2.3 (Fragen unten).
 
 ## 1. Die Zahlen
 
@@ -42,7 +42,7 @@ Nicht die Ursache (gemessen oder im Code ausgeschlossen): Fahrphysik und Steueru
 
 Testspieler mit leerem Speicher: "drückt nichts", "folgt dem Tutorial"; PC 1366×768 mit Tasten, Handy hochkant 390×844 und quer 844×390 mit Finger. Das Start-Tor wird mit echter Eingabe passiert.
 
-**Erster Lauf gleich (belegt).** 6.1.1, 6.2.1, 6.2.2 und 6.2.3 erreichen das Ziel nach derselben Zeit (63,4 bis 66,4 s je Spieler-Typ) mit denselben Tutorial-Stopps und eingefrorenen Sekunden. 6.2.3 gegen 6.2.2 Bild für Bild: größter Unterschied in Position 0 m, in Punkten 0, Hinweise und Zeitpunkte gleich, Trichter open/play/run1 gleich. Ein früher Ausreißer von 26 m (PC, folgt dem Tutorial) war Last auf dem Testrechner: in zwei Wiederholungen von 6.2.2 und 6.2.3 je 0 m.
+**Erster Lauf gleich (belegt).** 6.1.1, 6.2.1, 6.2.2 und 6.2.3 erreichen das Ziel nach derselben Zeit (63,4 bis 66,4 s je Spieler-Typ) mit denselben Tutorial-Stopps und eingefrorenen Sekunden. 6.2.3 gegen 6.2.2 Bild für Bild: größter Unterschied in Position 0 bis 2 m, in Punkten 0, Hinweise und Zeitpunkte gleich, Trichter open/play/run1 gleich. Ausnahme ist der Handy-Spieler, der mit dem Finger dem Tutorial folgt: Er streut auch zwischen zwei Läufen derselben Fassung, weil der Testspieler in Echtzeit reagiert (Abschnitt 6). Ein früher Ausreißer von 26 m (PC, folgt dem Tutorial) war Last auf dem Testrechner: in zwei Wiederholungen von 6.2.2 und 6.2.3 je 0 m.
 
 **Speicher, SDK, Netz im ersten Lauf (belegt):**
 
@@ -63,19 +63,19 @@ Testspieler mit leerem Speicher: "drückt nichts", "folgt dem Tutorial"; PC 1366
 
 ## 4. Was 6.2.3 ändert und warum es den ersten Lauf nicht verschlechtert
 
-Regel: Solange `save.runs === 0` (bis Lauf 1 gezählt ist), ist alles wie in 6.2.2 und 6.1.1. Jede Wiederaufnahme wirkt nur nach Lauf 1, bei Werbung oder bei Fehlern.
+Regel: Solange `save.runs === 0` (bis Lauf 1 gezählt ist), ist das Fahren wie in 6.2.2 und 6.1.1. Jede Wiederaufnahme wirkt nur nach Lauf 1, bei Werbung, bei Pause oder bei Fehlern. Kleine Ausnahmen, die ein neuer Spieler nur über Pause → Menu oder bei einem Fehler sieht, stehen in Abschnitt 5 (Review).
 
 | Teil | woher | warum Lauf 1 nicht betroffen | Beleg |
 |---|---|---|---|
-| **Konto-Speichern nicht während der Fahrt** | neu | Das Gerät speichert wie vorher; nur der Data-Modul-Aufruf wartet bis Ziel, Pause, Tab-Wechsel, Schließen oder Menü. Damit ist der erste Lauf auch beim Speichern wie 6.1.1. | Test: 0 `setItem` in 20 Speicherungen während Lauf 1, Konto hat an der Ziellinie Lauf 1; Pause, Tab weg, Schließen, Menü holen nach; nach 9 Läufen hat das Konto Lauf 9 und den neuesten Stand; Neuladen nach zurückgehaltenem Speichern behält die Flakes |
-| **Werbe-Sperre** (Knöpfe gesperrt, Fahrt pausiert, 15-s-Zeitlimit, späte Belohnung) | 6.2.1 | Wirkt nur, solange ein Video angefragt ist. Vor dem Ende von Lauf 1 gibt es keine Werbung (Zwischenwerbung ab Lauf 6, Video-Belohnung nur über Knöpfe in Menü und Ergebnis-Karte). | 0 Werbe-Anfragen im ersten Lauf; SDK-Meldungen gleich wie 6.1.1 |
-| **Werbe-Takt ohne Startverzögerung** | 6.2.1, Verzögerung entfernt | Die erste `gameplayStart`-Meldung kommt sofort wie in 6.1.1; nur schnelle Start/Stopp-Folgen werden zusammengefasst (SDK verwirft sie sonst). | gleiche SDK-Reihenfolge im Trace |
-| **Ergebnis-Karte: Tipps erst nach 0,45 s neu, Enter/Leertaste erst nach 0,6 s, Fahrtasten stoppen "Ride again" nicht** | 6.2.1 | Die Karte kommt nach "run1". Verhindert, dass ein Daumen vom Lenken "Menu" drückt (Serie weg) oder die Karte überspringt. | Neuer Spieler PC/hochkant/quer bis Lauf 3: 45/45 |
+| **Konto-Speichern nicht während des ersten Laufs** | neu | Das Gerät speichert wie vorher; nur der Data-Modul-Aufruf wartet im ersten Lauf bis Ziel, Pause, Tab-Wechsel, Schließen oder Menü. Damit ist der erste Lauf auch beim Speichern wie 6.1.1. Ab Lauf 2 geht jeder Stand sofort ins Konto wie in 6.2.2 (siehe Review: beim Schließen der Seite käme ein zurückgehaltener Stand bei CrazyGames oft nicht mehr an). | Test: 0 `setItem` in 20 Speicherungen während Lauf 1, Konto hat an der Ziellinie Lauf 1; angemeldeter neuer Spieler: Pause, Tab weg, Schließen, Menü holen nach, Neuladen behält die Flakes; Spieler mit 8 Läufen: jeder Stand sofort im Konto, nach dem Lauf Lauf 9 |
+| **Werbe-Sperre** (Knöpfe gesperrt, Fahrt pausiert, 15-s-Zeitlimit für die Anfrage, späte Belohnung) | 6.2.1, dazu neu: nach 3 Minuten sichtbarer Zeit ohne Meldung des SDK wieder frei, späte Belohnung höchstens einmal | Wirkt nur, solange ein Video angefragt ist. Vor dem Ende von Lauf 1 gibt es keine Werbung (Zwischenwerbung ab Lauf 6, Video-Belohnung nur über Knöpfe in Menü und Ergebnis-Karte). Die neue Sicherung sorgt dafür, dass ein abgestürztes Video das Spiel nicht bis zum Neuladen sperrt (6.2.2 hatte keine Sperre und war immer bedienbar). Zeit mit verdecktem Tab zählt nicht: Wer auf die Anzeige klickt (neuer Tab) oder die App wechselt, findet bei der Rückkehr das angehaltene Video noch gesperrt vor. | 0 Werbe-Anfragen im ersten Lauf; SDK-Meldungen gleich wie 6.1.1; Sicherung mit vorgespulter Uhr und verdecktem Tab: 21/21 |
+| **Werbe-Takt ohne Startverzögerung** | 6.2.1, Verzögerung entfernt | Die erste `gameplayStart`-Meldung kommt sofort wie in 6.1.1; nur Start/Stopp-Folgen innerhalb einer Sekunde werden zusammengefasst (das SDK verwirft sie sonst selbst). Im ersten Lauf passiert das nur bei Pause und Weiter kurz hintereinander; sichtbar ist es nicht. | gleiche SDK-Reihenfolge im Trace |
+| **Ergebnis-Karte: Tipps zählen erst, wenn der Finger 0,45 s nach dem Erscheinen neu aufgesetzt wird; Tasten gesperrt, solange Pause, Werbung oder ein Fenster (Kiste, Tagesbonus) darüber liegt** | 6.2.1 | Die Karte kommt nach "run1". Verhindert, dass ein Tipp beim Zieleinlauf "Menu" drückt (Serie weg), während die Karte aufspringt. Die Tasten auf der Karte sind sonst genau wie in 6.1.1 (R fährt weiter, Leertaste tut nichts, jede andere Taste hält das automatische "Ride again" an). | Tasten-Vergleich 6.2.2 gegen 6.2.3 in 11 Fällen: gleich, außer "R unter Werbung" (gewollt); neuer Spieler PC/hochkant/quer bis Lauf 3 |
 | **Lauf-Ziele passend zur Strecke** (Tempo über Grundtempo, keine unmöglichen Ziele) | 6.2.1 | Nur ab Lauf 2. Lauf 1 zieht genau wie 6.1.1. | 100 000 Ziehungen ohne Unterschied zu 6.1.1; ab Lauf 2: 0 unmögliche Ziele |
 | **Missionen hängen nicht** (keine Mission, die die Strecke nicht bietet; eigene Ziele) | 6.2.1 | Nur ab `runs >= 1`; vorher genau 6.1.1. | 150 000 Ziehungen bei 0 Läufen gleich wie 6.1.1; danach 0 Regelverstöße |
-| **Ghosts geben Speicher frei**, Bestenliste senden mit 8-s-Zeitlimit | 6.2.1 | Ghosts sind im ersten Lauf aus; das Senden passiert an der Ziellinie und ändert nur den Fehlerfall. | Trace gleich, keine Fehler |
-| **"No 3D"-Meldung**, Ton nach iOS-Unterbrechung, gehaltene Taste im Tagesbonus-Fenster | 6.2.1 | Nur ohne WebGL, nach Anruf/Siri bzw. ab Tag 2. Die Ton-Freigabe läuft weiter nur bei `pointerdown`/`keydown` wie 6.1.1. | Code, Trace gleich |
-| **Menü:** große Zahlen gekürzt, "flakes" statt "points", Missions-Text | 6.2.1 | Neue Spieler sehen das Menü erst nach Lauf 1. | – |
+| **Ghosts geben Speicher frei** (Geometrie und Bilder) | 6.2.1, Farbreihenfolge wie 6.2.2 | Ghosts sind im ersten Lauf aus. | Trace gleich, keine Fehler; Farben wie 6.2.2 auch bei kaputter Linie |
+| **"No 3D"-Meldung**, Ton nach iOS-Unterbrechung, gehaltenes Enter im Tagesbonus-Fenster | 6.2.1 | Nur ohne WebGL, nach Anruf/Siri bzw. ab Tag 2. Die Ton-Freigabe läuft weiter nur bei `pointerdown`/`keydown` wie 6.1.1, darum startet auf iPhones im ersten Lauf kein Ton, der in 6.1.1 nicht auch lief. | Code, Trace gleich |
+| **Menü:** große Zahlen gekürzt, "flakes" statt "points", Missions-Text, "about 7 s" statt "about 9 s" für längere Läufe | 6.2.1 | Das normale erste Spiel führt vom Start-Tor direkt in den Lauf; das Menü kommt erst danach. Nur wer im ersten Lauf Pause → Menu wählt, liest die neuen Wörter. | – |
 | **"Daily bonus tomorrow!"** einmal ab Lauf 3 am ersten Tag | 6.2 (gekürzt) | Nach Lauf 1. Der 6.2-Text war zu lang und schob "Menu" quer aus dem Bild; jetzt eine Zeile wie "Only X to beat your best!". | 8 Bildschirme: Zeile 20 px hoch wie die 6.1.1-Zeile, Knöpfe an derselben Stelle; einzige Abweichung bei 320×568 kommt von der zufälligen zweiten Zeile ("Next run: beat 2,000 · Golden run" bricht um, 40 statt 20 px, auch in 6.1.1) |
 
 **Bewusst nicht zurück** (bleibt 6.1.1/6.2.2), weil es den ersten Lauf oder den Zähler "play" berührt oder UI am Play-Knopf wäre:
@@ -83,18 +83,60 @@ Regel: Solange `save.runs === 0` (bis Lauf 1 gezählt ist), ist alles wie in 6.2
 - Ton-Freigabe beim Loslassen des Fingers (iOS-Verdacht oben).
 - Gerät, Grafik und sichere Ränder vom SDK; Sturz-Texte; Tutorial-Änderungen; Pause am Start-Tor gesperrt; Rechtsklick-Sperre; Ghosts im ersten Lauf nicht laden.
 - Tagesbonus-Knopf am Menü (wäre UI um Play).
+- Leertaste und Enter als "Ride again" auf der Ergebnis-Karte, Fahrtasten stoppen den Countdown nicht mehr: Die Leertaste ist die Sprungtaste. Wer im Ziel noch springt, hätte die erste Ergebnis-Karte (mit Belohnung und "Double it") übersprungen. In 6.1.1 tat die Leertaste dort nichts.
+- Leertaste auf Knöpfen (Menu, Tagesbonus): Zusammen mit dem Menü-Start auf Enter/Leertaste konnte eine gehaltene Taste einen Lauf starten.
+- 8-s-Zeitlimit beim Senden an die Bestenliste: Ohne den dazugehörigen Platzhalter aus 6.2.1 konnte die Karte einen veralteten Platz zeigen. Wie 6.2.2 wartet der Platz wieder auf die Antwort.
+- Pause hinter der Blende gesperrt: Nach "Restart" mit verdecktem Tab lief der neue Lauf sonst ohne Pause-Karte weiter.
 - Layout der Ergebnis-Karte, Bestenliste auf "Today", Belohnungs-Straße nach Lauf 10, weitere Zeilen auf der Ergebnis-Karte: kein Bezug zum Verlust, erst wenn der Trichter wieder stimmt, einzeln.
 
-## 5. Prüfungen von 6.2.3
+## 5. Unabhängiger Review
 
-- Neuer Spieler PC, Handy hochkant, Handy quer bis Lauf 3, Ghost-Plätze ab Lauf 2, keine Konsolenfehler: 45/45.
-- Login-Fälle: 20/20; Login mitten im Lauf: 23/23; Konto-Abgleich: 33/33; Speichern: 19/19 und 4/4; Konto-Speichern zurückhalten und nachholen (neu): 16/16.
-- Ergebnis-Karte auf 8 Bildschirmen: 55 bestanden, 1 Abweichung erklärt (siehe Tabelle).
-- Spam-Bot (24 Läufe je Bot), Stürze pro Minute 6.1.1 / 6.2.2 / 6.2.3: Flip alle 0,1 s 29,0 / 28,7 / 28,7; Flip alle 0,2 s 27,3 / 27,1 / 27,1; Wisch-Flip 0,2 s 27,1 in 6.2.3; ruhig 0.
-- Produktions-Build (ohne echte Server-Adresse): PC und Handy starten, "v6.2.3", Start-Tor, Ergebnis-Karte, SDK-Meldungen wie 6.1.1, keine Fehler.
+Drei Prüfer haben den ganzen Unterschied 6.2.2 → 6.2.3 gelesen: Ändert sich etwas im ersten Lauf? Gibt es Fehler im zurückgeholten Code? Ist der Spielstand sicher? Danach hat ein Gegenprüfer jeden Punkt am Code nachgeprüft. Gemeldet wurden 23 Punkte, bestätigt 20: einer "mittel", alle anderen "niedrig".
+
+Behoben:
+
+- **Konto-Speichern nur im ersten Lauf zurückhalten.** Ein angemeldeter Spieler schließt mitten in einem späteren Lauf den Tab. Der zurückgehaltene Stand käme dann bei CrazyGames oft nicht mehr an, weil die CrazyGames-Seite erst nach einer Wartezeit (1 bis 30 s) speichert. Spielt er danach zuerst auf einem anderen Gerät weiter, wären die Flakes dieses Laufs weg. Ab Lauf 2 speichert 6.2.3 darum wieder sofort wie 6.2.2.
+- **Leertaste auf der ersten Ergebnis-Karte** ("mittel"): Sie konnte die Karte überspringen. Die Tasten sind jetzt wieder wie in 6.1.1.
+- **Veralteter Platz** auf der Karte, wenn das Senden länger als 8 s dauert: Das Zeitlimit ist wieder raus.
+- **Werbe-Sperre ohne Ende,** wenn das SDK nach dem Video-Start nichts mehr meldet: Das Spiel wird wieder frei (Zeit siehe zweite Runde). Eine späte Belohnung zahlt höchstens einmal (auch das war in 6.2.1 offen).
+- **Ghost-Farben** verschoben sich bei einer kaputten Linie: Die Farben sind wieder wie in 6.2.2.
+- **Gehaltene Leertaste** nach "Menu" oder Tagesbonus startete einen Lauf: Die Leertaste auf Knöpfen ist wieder raus.
+- **Pause hinter der Blende:** wieder wie 6.2.2.
+
+Geprüft und bewusst so gelassen (kein Einfluss auf das Fahren im ersten Lauf):
+
+- Wer im ersten Lauf Pause → Menu wählt, liest im Menü die neuen Wörter ("flakes", "about 7 s").
+- `gameplayStart`/`gameplayStop` werden bei Pause und Weiter innerhalb einer Sekunde zusammengefasst (nicht sichtbar).
+- Banner werden in anderer Reihenfolge geräumt (behebt einen SDK-Fehler aus 6.2.2; nur Menü und Ergebnis-Karte).
+- Ton nach einer iOS-Unterbrechung (Anruf, Siri) kommt zurück, aber nur, wenn er vorher schon lief.
+- Wenn der Start scheitert, steht da "No 3D" bzw. "Error" statt endlos "Loading…".
+- Das Banner unter der Ergebnis-Karte wird nicht neu geprüft, wenn die Karte danach wächst (Platz, Level-Belohnung). Das ist wie in 6.2.2, also nicht schlechter.
+- Schon in 6.1.1: Wer am Start-Tor den Tab wechselt und dann "Menu" wählt, behält "Drop in!" im Bild; der nächste Tipp im Menü zählt als "play". Nicht geändert, damit "play" mit 6.1.1 vergleichbar bleibt.
+- Ghosts werden nur für den eigenen Ghost wiederverwendet (kein Schaden, der Speicher wird freigegeben).
+
+**Zweite Prüfrunde** (nach diesen Fixes, zwei Prüfer und zwei Gegenprüfer, nur Lesen). Bestätigt und behoben:
+
+- **Die 120-s-Sicherung konnte ein echtes Video abbrechen.** Wer während einer Zwischenwerbung auf die Anzeige klickt (neuer Tab) oder die App wechselt, hält das Video an. Nach 120 s gab die Sicherung das Spiel frei, und nach der Blende startete der nächste Lauf unter der noch offenen Werbung, mit Ton. Jetzt zählt nur Zeit mit sichtbarem Tab, und die Grenze liegt bei 3 Minuten. Bei Belohnungs-Videos war es derselbe Fehler (Ton und Banner unter dem Video, die Belohnung kam trotzdem genau einmal).
+- **Pause-Karte über dem Menü:** Startete eine schon aufgegebene Werbung genau in der Blende nach "Menu" oder "Restart", lag danach die Pause-Karte über dem Menü. Die Werbe-Sperre pausiert jetzt nicht mehr während der Blende.
+
+Bestätigt und bewusst so gelassen: Ein neuer Spieler, der im ersten Lauf Pause → Menu wählt, im Menü das Gratis-Video antippt, das SDK 15 s lang nicht antwortet und er dann Play drückt: Startet das Video doch noch, pausiert die Fahrt und wartet nach dem Video im Pausenmenü. In 6.2.2 lief die Fahrt in diesem Fall ungesteuert unter der Werbung weiter, und danach öffnete sich das Kisten-Fenster über der Fahrt. 6.2.3 ist hier also besser, und der Weg dorthin ist kein normaler erster Lauf.
+
+## 6. Prüfungen von 6.2.3
+
+Alle Zahlen gelten für den letzten Stand (nach dem Review), lokal mit nachgebautem SDK und ohne echten Bestenlisten-Server.
+
+- **Neuer Spieler** PC, Handy hochkant, Handy quer bis Lauf 3, Ghost-Plätze ab Lauf 2, keine Konsolenfehler: 45/45.
+- **Login und Speichern:** Login-Fälle 20/20; Login mitten im Lauf 23/23; Konto-Abgleich 33/33; Speichern 19/19 und 4/4; Konto-Speichern im ersten Lauf zurückhalten und nachholen, ab Lauf 2 sofort, Neuladen mitten im ersten Lauf: 18/18.
+- **Werbe-Sperre:** 24/25. Der eine Fehlschlag ist gewollt: Beim Verdoppeln meldet 6.2.3 wie 6.1.1 und 6.2.2 "happytime" an CrazyGames (6.2.1 tat das nicht). Sicherung nach dem Video-Start mit vorgespulter Uhr, auch mit 10 Minuten verdecktem Tab: 21/21. Werbung, die während der Blende ins Menü startet: 11/11 (ohne den Fix 4 Fehlschläge: Pause-Karte über dem Menü).
+- **Ergebnis-Karte** auf 8 Bildschirmen: 57/57. In einem früheren Durchlauf gab es bei 320×568 eine Abweichung; sie kommt von der zufälligen zweiten Zeile ("Next run: beat 2,000 · Golden run" bricht um) und ist in 6.1.1 genauso.
+- **Tasten auf der Ergebnis-Karte**, 6.2.2 gegen 6.2.3 in 11 Fällen (Leertaste, Pfeil, keine Taste, R, Enter, Esc, gehaltene Tasten, Knöpfe): 10 gleich. Der elfte ist gewollt anders: R, während ein Video läuft, startet in 6.2.3 keinen Lauf.
+- **Ghost-Farben:** 6.2.3 färbt wie 6.2.2 (6.2.1 verschob die Farben bei einer kaputten Linie), nutzt den eigenen Ghost weiter und räumt die Szene ganz auf. Keine Fehler.
+- **Erster Lauf Bild für Bild** gegen 6.2.2 (vier Spieler-Typen): PC ruhig, PC folgt dem Tutorial und Handy quer ruhig: 0 bis 2 m, 0 Punkte Unterschied. Handy hochkant, folgt dem Tutorial mit dem Finger: in 2 von 4 Durchgängen gleich wie 6.2.2 (0 m, 0 Punkte), in den anderen bis 58 m und 800 Punkte anders. Zwei Durchgänge von 6.2.3 weichen untereinander genauso ab (33 m, 1 680 Punkte), 6.1.1 gegen 6.2.2 ebenfalls. Der Unterschied beginnt jeweils mit dem Finger des Testspielers (bei 5,3 s setzt er 0,5 s später auf); vorher ist im Spiel alles gleich. Es ist also die Reaktionszeit des Testspielers in Echtzeit, nicht das Spiel.
+- **Spam-Bot** (24 Läufe je Bot, zwei Bretter), Stürze pro Minute 6.1.1 / 6.2.2 / 6.2.3: Flip alle 0,1 s 29,0 / 28,7 / 28,7; Flip alle 0,2 s 27,3 / 27,1 / 27,1; Wisch-Flip alle 0,2 s 27,3 / 27,1 / 27,1; ruhig 0 / – / 0. 6.2.3 und 6.2.2 sind je Brett auf 0,1 gleich. Keine Fehler.
+- **Produktions-Build** (ohne echte Server-Adresse, 222 KB gzip): PC und Handy starten, "v6.2.3", Start-Tor, Ergebnis-Karte, SDK-Meldungen wie 6.1.1, 0 Anfragen an den echten Server, keine Fehler.
 - `input.ts`, `physics.ts`, `src/rider/*`, `src/world/*` gegen 6.1.1: kein Unterschied.
 
-## 6. Offen: was die Live-Zahlen entscheiden
+## 7. Offen: was die Live-Zahlen entscheiden
 
 | 6.2.2 live | 6.2.3 live | heißt |
 |---|---|---|
