@@ -2,7 +2,7 @@
 //   GET  /top?period=all|week|day&me=<pub>  -> { top: [{ name, score, pub, tr }], me: { rank, score, tr } | null, period, key }
 //        period=day zusätzlich (ab v7): cuts { g, s, b, bRank, n } (Punkte auf Platz 3, 10 und B) und resetIn (Sekunden)
 //   GET  /top?period=trophies&me=<pub>       -> ewige Pokal-Liste { top: [{ name, pub, score, tr }], me: { rank, score, tr } | null }
-//   GET  /me?pub=<pub>                       -> eigene Pokale { tr, list, yesterday, streak, closed, day, resetIn }
+//   GET  /me?pub=<pub>                       -> eigene Pokale { tr, list:[{day,tier,rank,score,n}], yesterday, streak, closed, day, resetIn }
 //   POST /submit { pid, token?, score, secs } -> { ok, pub, name, tr? }
 //   POST /submit kann { course, ghost } mitschicken: Fahrlinie für die Tagesstrecke (nur der beste Lauf je Spieler)
 //   GET  /ghosts?course=<tag>:<welt>           -> { ghosts: [{ name, score, pub, data, tr }] } (die besten 11)
@@ -456,9 +456,12 @@ async function meInfo(env: Env, url: URL, now: number) {
   const on = await v7OrBusy(env);
   if (on === null) return json({ error: 'busy' }, 503);
   if (!on) return json({ tr: { g: 0, s: 0, b: 0 }, list: [], yesterday: null, streak: 0, closed: null, ...base }, 200, hdr);
-  type T = { day: string; tier: number; rank: number; score: number };
+  type T = { day: string; tier: number; rank: number; score: number; n: number };
   const [list, tot, cl] = await env.DB.batch<unknown>([
-    env.DB.prepare('SELECT day, tier, rank, score FROM trophies WHERE pub = ?1 ORDER BY day DESC LIMIT 30').bind(pub),
+    // n: Spieler in der Tagesliste dieses Tages ("#7 of 214 riders")
+    env.DB.prepare(
+      'SELECT t.day AS day, t.tier AS tier, t.rank AS rank, t.score AS score, COALESCE(d.entrants, 0) AS n FROM trophies t LEFT JOIN trophy_days d ON d.day = t.day WHERE t.pub = ?1 ORDER BY t.day DESC LIMIT 30',
+    ).bind(pub),
     env.DB.prepare('SELECT COALESCE(SUM(tier = 1), 0) AS tr_g, COALESCE(SUM(tier = 2), 0) AS tr_s, COALESCE(SUM(tier = 3), 0) AS tr_b FROM trophies WHERE pub = ?1').bind(pub),
     env.DB.prepare('SELECT MAX(day) AS d FROM trophy_days'),
   ]);

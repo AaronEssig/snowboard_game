@@ -83,8 +83,8 @@ Ewige Pokal-Liste, Top 10. Reihenfolge: Gold, dann Silber, dann Bronze, bei Glei
 ```json
 {
   "tr": { "g": 1, "s": 0, "b": 3 },
-  "list": [{ "day": "2026-12-17", "tier": 1, "rank": 2, "score": 95000 }],
-  "yesterday": { "day": "2026-12-17", "tier": 1, "rank": 2, "score": 95000 },
+  "list": [{ "day": "2026-12-17", "tier": 1, "rank": 2, "score": 95000, "n": 214 }],
+  "yesterday": { "day": "2026-12-17", "tier": 1, "rank": 2, "score": 95000, "n": 214 },
   "streak": 2,
   "closed": "2026-12-17",
   "day": "2026-12-18",
@@ -93,7 +93,7 @@ Ewige Pokal-Liste, Top 10. Reihenfolge: Gold, dann Silber, dann Bronze, bei Glei
 }
 ```
 
-- `list` = die letzten 30 Pokale, neueste zuerst. `tier` 1 = Gold, 2 = Silber, 3 = Bronze.
+- `list` = die letzten 30 Pokale, neueste zuerst. `tier` 1 = Gold, 2 = Silber, 3 = Bronze. `n` = Spieler in der Tagesliste dieses Tages (das Spiel zeigt "#2 of 214 riders").
 - `yesterday` = Pokal von gestern oder `null`. `streak` = Tage mit Pokal hintereinander bis gestern.
 - `closed` = letzter geschlossener Tag. Das Spiel zeigt "gestern gewonnen" nur, wenn `closed` gestern ist.
 - Ungültige `pub`: 422 `{ "error": "pub" }`. Ohne Migration: Nullen, `closed: null`, kein `api`. Der alte Worker antwortet mit 404 (das Spiel 7.0 blendet die Pokal-Teile dann aus). D1-Fehler während der Prüfung auf die Migration: 503 `{ "error": "busy" }` (das Spiel fragt später wieder).
@@ -368,6 +368,7 @@ Was ein entschlossener Schummler weiter kann: Mit einem eigenen Skript (die Orig
 - **Zwischenspeicher:** Listen 20 s, Pokal-Liste 60 s, `/me` 15 s. `cuts.n` und `cuts.b` kommen aus dem Speicher des Isolates (höchstens 20 s alt; nach einem Lauf, der sie ändern kann, im selben Isolate sofort neu).
 - **Gast → Konto** nur beim ersten Lauf mit Anmeldung auf dem Gerät des Gastes. Tage, an denen beide einen Pokal haben, bleiben getrennt. Die Bestwerte in `players` werden wie bisher nicht zusammengelegt.
 - **Verstecken nach dem Abschluss** verteilt den Tag nicht neu (Abschnitt 6).
+- **Belohnung abholen (im Spiel):** Der Server merkt sich nicht, welcher Pokal schon abgeholt ist. Das Spiel 7.0 merkt es sich im Spielstand (`trophySeen`, mit dem Konto gespeichert). Ein Konto auf zwei Geräten, die beide den Pokal zeigen, bevor der Spielstand abgeglichen ist, kann die Belohnung zweimal bekommen; ebenso, wenn der Spielstand verloren geht. Je Abholen geben höchstens die 7 neuesten Pokale eine Belohnung (ältere zählen nur im Regal), damit nach langer Pause nicht 30 Kisten auf einmal kommen. Der Schaden bleibt klein (Kisten und Schneeflocken, keine Punkte in der Liste).
 - **Kosten (Free-Plan, 5 Mio. gelesene, 100.000 geschriebene Zeilen am Tag):** Die Top 10 lesen etwa 20 Zeilen. Der eigene Platz (`me`) las bisher (6.2.3) **alle** Einträge des Zeitraums, bei "All time" also alle Spieler (wächst um etwa 220 am Tag). v7 zählt nur noch ab der eigenen Punktzahl aufwärts (Bereich im Index), liest also etwa so viele Zeilen wie der eigene Platz. Lokal gemessen mit 6000 Spielern (260 heute, 1500 diese Woche) für einen Spieler auf Platz 31 / 82 / 399: Tag 260 → 32, Woche 1500 → 82, All time 6000 → 399 gelesene Zeilen. Dazu für `cuts` einmal alle Teilnehmer des Tages (höchstens alle 20 s je Isolate). Der Tagesabschluss liest alle Teilnehmer zweimal und schreibt höchstens 100 Pokale. Bei heute ca. 250 Spielern und 1100 Läufen am Tag sind das unter 1 Mio. gelesene Zeilen. Jedes Ereignis mit `dev` schreibt 2 Zeilen mehr. Im Dashboard unter D1 → Metrics prüfen; wird es eng, `CUTS_MS` in `src/worker.ts` erhöhen.
 - **Statistik-Seite:** zeigt die neuen Felder noch nicht.
 - Beim lokalen Test mit zwei Servern auf einer Datenbank antworten um Mitternacht etwa 15-25 von 80 Anfragen mit 500/503 "database is locked" (lokales SQLite mit zwei Prozessen auf einer Datei). Bei D1 laufen Abfragen einer Datenbank nacheinander, das gibt es dort nicht. Die Vergabe stimmt in jedem Lauf.

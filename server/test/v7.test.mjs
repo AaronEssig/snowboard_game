@@ -219,7 +219,7 @@ async function fresh() {
   eq((await sql(`SELECT COUNT(*) AS n FROM trophy_days WHERE day = '${D1}'`))[0].n, 1, 'Tag 1 genau einmal geschlossen');
   await checkClosed(D1);
   const me0 = await call('GET', `/me?pub=${pubs[P[3].pid]}`, { now: at(D2, '08:00:00') });
-  eq(me0.j.yesterday, { day: D1, tier: 1, rank: 1, score: 95000 }, '/me yesterday');
+  eq(me0.j.yesterday, { day: D1, tier: 1, rank: 1, score: 95000, n: ranking(D1).length }, '/me yesterday (n = Spieler der Tagesliste)');
   ok(me0.j.streak === 1 && me0.j.closed === D1 && me0.j.day === D2 && me0.j.resetIn === 16 * 3600 && me0.j.tr.g === 1, '/me streak, closed, day, resetIn', me0.j);
 
   // ---- Tag 2: 261 Spieler (B = 27), Konto A auf einem anderen Gerät, G gewinnt wieder, F schummelt weiter
@@ -269,7 +269,7 @@ async function fresh() {
   await run(first, D3, '00:00:00.500', 1234);
   await checkClosed(D2);
   const mf = await call('GET', `/me?pub=${pubs[first.pid]}`, { now: at(D3, '00:00:02') });
-  eq(mf.j.yesterday, { day: D2, tier: owned.find((o) => o.day === D2 && o.pid === first.pid).tier, rank: ranking(D2).find((x) => x.pid === first.pid).rank, score: 49000 }, 'erster Lauf am neuen Tag: Pokal von gestern stimmt');
+  eq(mf.j.yesterday, { day: D2, tier: owned.find((o) => o.day === D2 && o.pid === first.pid).tier, rank: ranking(D2).find((x) => x.pid === first.pid).rank, score: 49000, n: ranking(D2).length }, 'erster Lauf am neuen Tag: Pokal von gestern stimmt');
   const m3 = await call('GET', `/me?pub=${pubs[P[3].pid]}`, { now: at(D3, '01:00:00') });
   ok(m3.j.yesterday === null && m3.j.streak === 0 && m3.j.list.length === 1, 'kein Pokal gestern: yesterday null, streak 0', m3.j);
 
