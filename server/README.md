@@ -31,11 +31,13 @@ VITE_LB_URL=https://shred-park-lb.<name>.workers.dev npm run build:crazygames
 
 - `GET /top?period=all|week|day&me=<pub>` gibt `{ top: [{ name, score, pub }], me: { rank, score } | null }` zurück.
 - `POST /submit { pid, token?, score, secs }` trägt einen Lauf ein und gibt `{ ok, pub, name }` zurück.
+- Ab Version 7 (Tagespokal, nach `migrate-v7.sql`): Pokal-Summen `tr` in den Listen, `cuts` und `resetIn` in der Liste "Today", `GET /top?period=trophies`, `GET /me?pub=`, Geräte-Trichter. Alles dazu, auch Deploy und Rückweg: `docs/crazygames/worker-v7.md`.
 
 ## Schutz
 
 - Namen nur aus dem geprüften CrazyGames-Anmelde-Nachweis (RS256, Schlüssel von CrazyGames, Spiel-ID wird verglichen) oder „Rider“ + 4 Ziffern.
-- Punkte über `MAX_SCORE` (150.000), Läufe unter 25 Sekunden oder mehr als 2.500 Punkte je Sekunde werden abgewiesen.
+- Punkte über `MAX_SCORE` (300.000), Läufe unter 25 Sekunden oder mehr als `MAX_PER_SEC` (2.500) Punkte je Sekunde werden abgewiesen (ab v7 gezählt in `rejects`).
+- Spieler verstecken ohne Löschen: `players.flag = 1` (ab v7).
 - Höchstens ein Lauf je Spieler alle 20 Sekunden, höchstens 30 je IP in 10 Minuten.
 - Eine Zeile je Spieler (Bestwerte), die Datenbank bleibt klein.
 
@@ -44,4 +46,10 @@ VITE_LB_URL=https://shred-park-lb.<name>.workers.dev npm run build:crazygames
 ```bash
 npm run db:local
 npm run dev                              # http://127.0.0.1:8787
+```
+
+Alle Tests für Version 7 (nur lokal, eigene Datenbank im Temp-Ordner, kein Login):
+
+```bash
+bash test/run-local.sh
 ```

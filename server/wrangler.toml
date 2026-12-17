@@ -12,8 +12,16 @@ enabled = false
 # Spiel-ID aus dem CrazyGames Developer Portal (steht unter dem Spielnamen).
 # Leer = Anmelde-Nachweise anderer Spiele werden nicht abgewiesen.
 CG_GAME_ID = ""
-# höchste Punktzahl, die ein Lauf haben kann (alles darüber wird abgewiesen)
-MAX_SCORE = "150000"
+# höchste Punktzahl, die ein Lauf haben kann (alles darüber wird abgewiesen).
+# v7: von 150000 auf 300000, weil der beste echte Lauf schon 148170 hatte (Begründung: docs/crazygames/worker-v7.md)
+MAX_SCORE = "300000"
+# höchstens so viele Punkte je Sekunde Laufzeit (wie bisher fest im Code)
+MAX_PER_SEC = "2500"
+# TEST_CLOCK hier NIE setzen (nur lokal: npx wrangler dev --var TEST_CLOCK:1)
+
+# Tagespokal: Tagesabschluss jeden Tag um 00:01 UTC (zusätzlich zum Abschluss beim ersten Request nach Mitternacht)
+[triggers]
+crons = ["1 0 * * *"]
 
 [[d1_databases]]
 binding = "DB"
