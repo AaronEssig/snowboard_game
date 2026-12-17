@@ -215,10 +215,15 @@ const v7OrBusy = (env: Env) =>
 
 /** bis zu diesem Tag (einschließlich) ist alles geschlossen (Speicher des Isolates, spart die Abfrage) */
 let closedThrough = '';
-/** Abschluss scheitert ohne Unterbrechung seit since (Uhrzeit der Anfrage), nur dieses Isolate; für /stats und die Notbremse */
-let closeFail: { day: string; since: number; err: string } | null = null;
+/**
+ * Abschluss scheitert ohne Unterbrechung seit since (Uhrzeit der Anfrage), n Fehler hintereinander, nur dieses Isolate;
+ * für /stats und die Notbremse
+ */
+let closeFail: { day: string; since: number; n: number; err: string } | null = null;
 /** so lange darf der Abschluss ununterbrochen scheitern, dann wird der Tag ohne Pokale übersprungen (Notbremse) */
 const CLOSE_GIVEUP_MS = 30 * 60_000;
+/** Notbremse nach 00:30 UTC: so lange muss dieses Isolate ohne Erfolg dazwischen scheitern (siehe giveUp) */
+const CLOSE_LATE_SPAN_MS = 5 * 60_000;
 
 function newTok() {
   const a = new Uint8Array(8);
@@ -248,15 +253,25 @@ async function ensureClosed(env: Env, now: number, ctx?: ExecutionContext): Prom
 }
 
 /**
- * Notbremse: Scheitert der Abschluss in diesem Isolate seit 30 Minuten ohne Unterbrechung (z. B. ein Fehler in der
- * Abfrage, nicht ein kurzer D1-Ausfall), wird gestern ohne Pokale als geschlossen markiert (tok 'skip'). Sonst nähme
- * /submit nie wieder Läufe an. Kein Tag bekommt Pokale aus unvollständigen Daten: Bis zur Marke wurde nichts überschrieben.
+ * Notbremse: Scheitert der Abschluss dauerhaft (z. B. ein Fehler in der Abfrage, nicht ein kurzer D1-Ausfall), wird
+ * gestern ohne Pokale als geschlossen markiert (tok 'skip'). Sonst nähme /submit nie wieder Läufe an. Kein Tag bekommt
+ * Pokale aus unvollständigen Daten: Bis zur Marke wurde nichts überschrieben. Dauerhaft heißt:
+ * a) dieses Isolate scheitert seit 30 Minuten ohne Unterbrechung, oder
+ * b) gestern ist um 00:30 UTC noch offen (normal ist es um 00:00 mit der ersten Anfrage geschlossen, sonst versucht es
+ *    der Cron um 00:01, 00:06 ... 00:26) und dieses Isolate ist mindestens 3-mal über mindestens 5 Minuten ohne Erfolg
+ *    dazwischen gescheitert. Nötig, weil Isolates oft keine 30 Minuten leben; die Uhrzeit teilen alle. 5 Minuten, damit
+ *    ein kurzer D1-Ausfall (einzelne Fehler über eine Minute) keinen vollständigen Tag ohne Pokale schließt.
  */
 async function giveUp(env: Env, y: string, now: number, e: unknown): Promise<void> {
   const err = String((e as Error)?.message ?? e).slice(0, 300);
-  if (!closeFail || closeFail.day !== y) closeFail = { day: y, since: now, err };
-  else closeFail.err = err;
-  if (now - closeFail.since < CLOSE_GIVEUP_MS) throw e;
+  if (!closeFail || closeFail.day !== y) closeFail = { day: y, since: now, n: 1, err };
+  else {
+    closeFail.err = err;
+    closeFail.n++;
+  }
+  const long = now - closeFail.since >= CLOSE_GIVEUP_MS;
+  const late = now - Date.parse(dayKey(now) + 'T00:00:00Z') >= CLOSE_GIVEUP_MS && closeFail.n >= 3 && now - closeFail.since >= CLOSE_LATE_SPAN_MS;
+  if (!long && !late) throw e;
   await env.DB.prepare("INSERT INTO trophy_days (day, entrants, bronze_rank, awarded, tok, ts) VALUES (?1, 0, 0, 0, 'skip', ?2) ON CONFLICT(day) DO NOTHING")
     .bind(y, now)
     .run();
@@ -275,12 +290,37 @@ async function closeThrough(env: Env, y: string, now: number) {
       .bind(y, newTok(), now)
       .run();
   } else {
+    // 7.0: Rückkehr der Erstgewinner zählen, bevor y geschlossen wird (nur wenn genau y offen ist)
+    if (last === addDays(y, -1)) await winnersBack(env, y);
     // höchstens die letzten 7 Tage nachholen (gestern zählt mit)
     const from = addDays(y, 1 - CLOSE_BACK);
     for (let d = last < from ? from : addDays(last, 1); d <= y; d = addDays(d, 1)) await closeDay(env, d, now);
   }
   if (y > closedThrough) closedThrough = y;
   cutsMemo.clear();
+}
+
+/**
+ * Erstgewinner, die am Tag danach wieder gefahren sind: Spieler mit dem ersten Pokal an Tag y-1 (sichtbar ab y) und
+ * einem Lauf an Tag y. Steht in funnel_dev als Tag y, dev 'srv', ev 'winner_back' (n = 0 heißt: keiner kam wieder).
+ * Geteilt durch first_winners von y-1 (/stats) ergibt das die Rückkehr der Gewinner am Tag danach, je Spieler gezählt.
+ * Läuft vor dem Abschluss von y: bis dahin nimmt /submit keine Läufe des neuen Tages an, players.day ist also noch der
+ * Stand von y. Nur eine Zählung, kein Teil des Abschlusses: scheitert sie, fehlt nur dieser Wert. Mehrere Isolates:
+ * die erste Zählung bleibt (DO NOTHING), alle zählen dasselbe.
+ */
+async function winnersBack(env: Env, y: string) {
+  try {
+    await env.DB.prepare(
+      `INSERT INTO funnel_dev (day, dev, ev, n)
+       SELECT ?1, 'srv', 'winner_back', COUNT(*) FROM trophy_totals t JOIN players p ON p.pid = t.pid
+       WHERE t.first_day = ?2 AND t.g + t.s + t.b > 0 AND p.day = ?1
+       ON CONFLICT(day, dev, ev) DO NOTHING`,
+    )
+      .bind(y, addDays(y, -1))
+      .run();
+  } catch (e) {
+    console.error('winner_back:', String((e as Error)?.message ?? e).slice(0, 200));
+  }
 }
 
 /**
@@ -629,15 +669,24 @@ async function submit(req: Request, env: Env, now: number) {
   // Gast meldet sich an: Pokale der Gast-Kennung gehen aufs Konto (nur Tage, an denen das Konto noch keinen hat).
   // Die Gast-Kennung kennt nur das Gerät des Spielers, der Anmelde-Nachweis ist geprüft: Fremde Pokale holen geht nicht.
   // Ist die Gast-Kennung versteckt, bleiben ihre Pokale bei ihr (sonst kämen sie über das Konto wieder in die Pokal-Liste).
+  // Übertrag und Summen in einer Transaktion (D1 batch), sonst blieben die Summen nach einem Fehler dazwischen für immer
+  // falsch. Nur wenn es etwas zu tun gibt: der Gast hat Pokale, oder noch Summen (repariert auch einen alten halben Übertrag).
   if (cg && typeof body.pid === 'string' && GUEST_RE.test(body.pid)) {
     try {
-      const mv = await env.DB.prepare(
-        `UPDATE trophies SET pid = ?2, pub = ?3, name = ?4
-         WHERE pid = ?1 AND day NOT IN (SELECT day FROM trophies WHERE pid = ?2) AND NOT EXISTS (SELECT 1 FROM players WHERE pid = ?1 AND flag = 1)`,
+      const has = await env.DB.prepare(
+        'SELECT (EXISTS (SELECT 1 FROM trophies WHERE pid = ?1) OR EXISTS (SELECT 1 FROM trophy_totals WHERE pid = ?1 AND g + s + b > 0)) AS x',
       )
-        .bind(body.pid, pid, pub, name)
-        .run();
-      if ((mv.meta?.changes ?? 0) > 0) await env.DB.batch([refreshTotals(env, body.pid), refreshTotals(env, pid)]);
+        .bind(body.pid)
+        .first<{ x: number }>();
+      if (has?.x)
+        await env.DB.batch([
+          env.DB.prepare(
+            `UPDATE trophies SET pid = ?2, pub = ?3, name = ?4
+             WHERE pid = ?1 AND day NOT IN (SELECT day FROM trophies WHERE pid = ?2) AND NOT EXISTS (SELECT 1 FROM players WHERE pid = ?1 AND flag = 1)`,
+          ).bind(body.pid, pid, pub, name),
+          refreshTotals(env, body.pid),
+          refreshTotals(env, pid),
+        ]);
     } catch (e) {
       console.error('move', e);
     }
@@ -733,7 +782,7 @@ async function stats(req: Request, env: Env, now: number) {
   };
   if (await v7On(env)) {
     const from = dayKey(now - 31 * DAY_MS);
-    const [fd, fvd, td, today, rj, cl] = await env.DB.batch<unknown>([
+    const [fd, fvd, td, today, rj, cl, fw] = await env.DB.batch<unknown>([
       env.DB.prepare('SELECT day, dev, ev, n FROM funnel_dev WHERE day >= ?1 ORDER BY day').bind(from),
       env.DB.prepare('SELECT v, dev, ev, n FROM funnel_vdev ORDER BY v'),
       // skip = 1: Tag ohne Pokale übersprungen (Notbremse oder von Hand gesetzte Marke)
@@ -746,6 +795,8 @@ async function stats(req: Request, env: Env, now: number) {
       ).bind(dayKey(now)),
       env.DB.prepare('SELECT day, reason, n, top FROM rejects WHERE day >= ?1 ORDER BY day').bind(from),
       env.DB.prepare('SELECT MAX(day) AS d FROM trophy_days'),
+      // Spieler, die an diesem Tag ihren ersten Pokal gewonnen haben (Nenner für "kommen Gewinner wieder?")
+      env.DB.prepare('SELECT first_day AS day, COUNT(*) AS n FROM trophy_totals WHERE first_day >= ?1 AND g + s + b > 0 GROUP BY first_day ORDER BY day').bind(from),
     ]);
     // Tagesabschluss im Blick: closed = letzter geschlossener Tag, close_lag = true heißt "gestern ist noch offen"
     // (dann nimmt /submit keine Läufe an, 503). close_fail = letzter Fehler, nur aus dem Isolate, das diese Anfrage beantwortet.
@@ -754,6 +805,7 @@ async function stats(req: Request, env: Env, now: number) {
       funnel_dev: fd.results,
       funnel_vdev: fvd.results,
       trophy_days: td.results,
+      first_winners: fw.results,
       today: today.results,
       rejects: rj.results,
       closed,

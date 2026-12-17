@@ -264,10 +264,21 @@ async function fresh() {
   eq(st2.j.rejects.filter((r) => r.day === D2).map(({ reason, n, top }) => ({ reason, n, top })).sort((a, b) => (a.reason < b.reason ? -1 : 1)), [{ reason: 'pps', n: 1, top: 2501.7 }, { reason: 'score', n: 1, top: 300001 }, { reason: 'secs', n: 1, top: 20 }], 'rejects');
   ok(st2.j.trophy_days[0].day === D1 && !('tok' in st2.j.trophy_days[0]), '/stats trophy_days ohne tok', st2.j.trophy_days[0]);
 
+  // Rückkehr der Erstgewinner (winner_back): Spieler mit dem ersten Pokal an Tag 1, die an Tag 2 gefahren sind
+  const back2 = (await sql(`SELECT COUNT(*) AS n FROM trophy_totals t JOIN players p ON p.pid = t.pid WHERE t.first_day = '${D1}' AND t.g + t.s + t.b > 0 AND p.day = '${D2}'`))[0].n;
+  const won1 = (await sql(`SELECT COUNT(*) AS n FROM trophy_totals WHERE first_day = '${D1}' AND g + s + b > 0`))[0].n;
+  ok(back2 > 0 && back2 < won1, 'winner_back: Testdaten mit Rückkehrern und Nicht-Rückkehrern', { back2, won1 });
+  // Tag 1 wurde regulär geschlossen (die leeren Tage davor schon am Morgen von Tag 1 nachgeholt): 0, am Vortag gab es keine Pokale
+  eq(await sql("SELECT day, n FROM funnel_dev WHERE dev = 'srv'"), [{ day: D1, n: 0 }], 'winner_back: Tag 1 gezählt (0), Tag 2 noch offen');
+
   // ---- Tag 3: der allererste Request ist ein Lauf eines Gewinners von gestern
   const first = Q[10];
   await run(first, D3, '00:00:00.500', 1234);
   await checkClosed(D2);
+  eq(await sql(`SELECT n FROM funnel_dev WHERE day = '${D2}' AND dev = 'srv' AND ev = 'winner_back'`), [{ n: back2 }], 'winner_back: beim Abschluss von Tag 2 gezählt');
+  await run(P[3], D3, '00:00:03', 1500); // ein Rückkehrer fährt am neuen Tag: der Wert von Tag 2 bleibt
+  const sw = await call('GET', '/stats', { now: at(D3, '00:00:04') });
+  ok(sw.j.funnel_dev.some((r) => r.day === D2 && r.dev === 'srv' && r.ev === 'winner_back' && r.n === back2) && sw.j.first_winners.find((r) => r.day === D1)?.n === won1, '/stats: winner_back von Tag 2 und first_winners von Tag 1', { fd: sw.j.funnel_dev.filter((r) => r.dev === 'srv'), fw: sw.j.first_winners });
   const mf = await call('GET', `/me?pub=${pubs[first.pid]}`, { now: at(D3, '00:00:02') });
   eq(mf.j.yesterday, { day: D2, tier: owned.find((o) => o.day === D2 && o.pid === first.pid).tier, rank: ranking(D2).find((x) => x.pid === first.pid).rank, score: 49000, n: ranking(D2).length }, 'erster Lauf am neuen Tag: Pokal von gestern stimmt');
   const m3 = await call('GET', `/me?pub=${pubs[P[3].pid]}`, { now: at(D3, '01:00:00') });
@@ -292,6 +303,14 @@ async function fresh() {
   const hLogin = await run({ pid: H.pid, cg: { id: 'u2', name: 'HidAcc' } }, D3, '02:05:00', 1500);
   eq(hLogin.j.tr, { g: 0, s: 0, b: 0 }, 'versteckter Gast: kein Übertrag aufs Konto');
   eq(await sql(`SELECT pid, COUNT(*) AS n FROM trophies WHERE pid IN ('${H.pid}', 'cg:u2') GROUP BY pid`), [{ pid: H.pid, n: hTr.g + hTr.s + hTr.b }], 'versteckter Gast: Pokale bleiben bei ihm');
+  // halber alter Übertrag (Pokale schon beim Konto, Summen des Gastes noch alt): die nächste Eintragung repariert die Summen
+  const R = guest('repairme');
+  await sql(`INSERT INTO trophy_totals (pid, g, s, b, first_day, last_day) VALUES ('${R.pid}', 1, 0, 0, '${D1}', '${D1}')`);
+  await run({ pid: R.pid, cg: { id: 'u3', name: 'RepAcc' } }, D3, '02:06:00', 1600);
+  eq(await sql(`SELECT g, s, b FROM trophy_totals WHERE pid = '${R.pid}'`), [{ g: 0, s: 0, b: 0 }], 'halber Übertrag: Summen des Gastes repariert');
+  const noT = guest('nothing1');
+  await run({ pid: noT.pid, cg: { id: 'u4', name: 'NoTro' } }, D3, '02:07:00', 1700);
+  eq(await sql(`SELECT COUNT(*) AS n FROM trophy_totals WHERE pid IN ('${noT.pid}', 'cg:u4')`), [{ n: 0 }], 'Gast ohne Pokale: kein Schreiben in trophy_totals');
   // weitere Spieler am Tag 3
   for (let i = 0; i < 30; i++) await run(P[i], D3, at(D3, '12:00:00') + i * 1000, 40000 - i * 500);
   // eigener Platz außerhalb der Top 10 in allen drei Listen (Zählung als Bereich im Index, gleiche Reihenfolge wie die Liste)
@@ -372,6 +391,25 @@ async function fresh() {
   for (let i = 0; i < 12; i++) await run(guest('d7p' + String(i).padStart(2, '0')), D7, at(D7, '12:00:00') + i * 1000, 20000 + i * 10);
   await call('GET', '/top?period=day', { now: at(D8, '00:00:01') });
   await checkClosed(D7); // danach wieder normal
+  const s9 = await call('GET', '/stats', { now: at(D8, '00:00:30') });
+  ok(Array.isArray(s9.j.first_winners) && s9.j.first_winners.length > 0 && s9.j.first_winners.every((r) => /^\d{4}-\d\d-\d\d$/.test(r.day) && r.n > 0), '/stats first_winners', s9.j.first_winners);
+  eq(s9.j.first_winners.find((r) => r.day === D7)?.n, (await sql(`SELECT COUNT(*) AS n FROM trophy_totals WHERE first_day = '${D7}' AND g + s + b > 0`))[0].n, '/stats first_winners zählt wie trophy_totals');
+
+  // ---- Notbremse mit gemeinsamer Uhr: Fehler erst seit kurzem (wie ein neues Isolate), aber gestern ist um 00:30 UTC noch
+  // offen: erst nach mindestens 3 Fehlern über mindestens 5 Minuten wird gestern übersprungen. Ein kurzer Ausfall (Fehler
+  // über gut eine Minute) schließt keinen vollständigen Tag ohne Pokale.
+  const D9 = '2030-01-09', last9 = guest('lastnine');
+  for (let i = 0; i < 6; i++) await run(guest('d8p' + String(i).padStart(2, '0')), D8, at(D8, '12:00:00') + i * 1000, 21000 + i * 10);
+  await sql("CREATE TRIGGER test_fail2 BEFORE INSERT ON trophies BEGIN SELECT RAISE(ABORT, 'test close fails'); END");
+  eq((await run(last9, D9, '00:35:00', 6000, { expect: 503 })).j, { error: 'busy' }, 'Uhr-Notbremse: 1. Fehler 503');
+  eq((await run(last9, D9, '00:35:30', 6000, { expect: 503 })).j, { error: 'busy' }, 'Uhr-Notbremse: 2. Fehler 503');
+  eq((await run(last9, D9, '00:35:50', 6000, { expect: 503 })).j, { error: 'busy' }, 'Uhr-Notbremse: 3. Fehler nach 50 s noch 503');
+  eq((await run(last9, D9, '00:36:10', 6000, { expect: 503 })).j, { error: 'busy' }, 'Uhr-Notbremse: 4. Fehler nach 70 s noch 503 (kurzer Ausfall)');
+  eq((await sql(`SELECT COUNT(*) AS n FROM trophy_days WHERE day = '${D8}'`))[0].n, 0, 'Uhr-Notbremse: nach 70 s nichts übersprungen');
+  eq((await run(last9, D9, '00:39:50', 6000, { expect: 503 })).j, { error: 'busy' }, 'Uhr-Notbremse: nach 4:50 min noch 503');
+  await run(last9, D9, '00:40:05', 6000); // 5:05 min: gestern ohne Pokale übersprungen
+  eq(await sql(`SELECT tok, (SELECT COUNT(*) FROM trophies WHERE day = '${D8}') AS n FROM trophy_days WHERE day = '${D8}'`), [{ tok: 'skip', n: 0 }], 'Uhr-Notbremse: Marke skip, keine Pokale');
+  await sql('DROP TRIGGER test_fail2');
 }
 
 // =====================================================================================================

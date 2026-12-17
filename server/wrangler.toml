@@ -19,9 +19,10 @@ MAX_SCORE = "300000"
 MAX_PER_SEC = "2500"
 # TEST_CLOCK hier NIE setzen (nur lokal: npx wrangler dev --var TEST_CLOCK:1)
 
-# Tagespokal: Tagesabschluss jeden Tag um 00:01 UTC (zusätzlich zum Abschluss beim ersten Request nach Mitternacht)
+# Tagespokal: Tagesabschluss per Cron (zusätzlich zum Abschluss beim ersten Request nach Mitternacht)
 [triggers]
-crons = ["1 0 * * *"]
+# 00:01, 00:06 ... 00:26 UTC: schließt gestern, falls bis dahin keine Anfrage es getan hat (sonst kostet es eine Abfrage)
+crons = ["1,6,11,16,21,26 0 * * *"]
 
 [[d1_databases]]
 binding = "DB"
