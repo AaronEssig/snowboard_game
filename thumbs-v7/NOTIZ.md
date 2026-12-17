@@ -6,7 +6,7 @@ Alles hier sind Entwürfe. Nichts davon ist hochgeladen, und am Spiel-Code wurde
 ## Empfehlung
 
 **Die stärkste Skizze ist B ("Schafft er das?").** Das ist eine Einschätzung, keine Messung.
-Erst ein Test auf CrazyGames zeigt, ob die CTR wirklich steigt.
+Ob die CTR wirklich steigt, zeigt erst das Portal nach dem Wechsel.
 
 Warum B:
 - **Das Gesicht ist bei 230 px am größten.** Es füllt etwa ein Drittel der Kachel (siehe `kacheltest-230px.png`).
@@ -21,8 +21,9 @@ Schwächen von B:
 - Bei 230 px ist der Schatten unten klein. Die Höhe liest man erst ab etwa 300 px gut.
 - Von der Strecke sieht man wenig: kaum Sprünge, keine Ghosts.
 
-**Vorschlag:** B als neues Haupt-Cover. C als zweite Variante, falls CrazyGames einen Cover-Test anbietet.
-A nur über Weihnachten (bis etwa 26.12.), danach zurück zu B.
+**Vorschlag:** B als neues Haupt-Cover. A nur über Weihnachten (bis etwa 26.12.), danach zurück zu B.
+C ist die Variante für später: Cover-Tests ("artwork experiments", je die Hälfte der Spieler sieht ein Cover) gibt es bei CrazyGames erst nach dem Full Launch.
+Im Basic Launch heißt ein Wechsel: normales Art-Update, das sofort live geht, und Vorher-nachher-Vergleich im Portal.
 
 ## Die drei Skizzen
 
@@ -35,6 +36,11 @@ A nur über Weihnachten (bis etwa 26.12.), danach zurück zu B.
 Jede Skizze gibt es in drei Formaten: `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png`.
 Der einzige Text ist der Titel "Shred Park", kleiner als auf den bisherigen Covern.
 Keine Rahmen, keine Logos, keine Collagen.
+
+**Ecke oben links frei:** Dort kann CrazyGames Labels einblenden, und dort soll nichts Wichtiges stehen ("Show label zone" in der CG-Doku zu Artwork-Experimenten).
+Die Größe dieser Zone nennt die Doku nicht. Freigehalten sind hier die linken 30 % der Breite und die oberen 22 % der Höhe: kein Titel, kein Gesicht, keine Rang-Schilder.
+Bei B ragt in allen drei Formaten höchstens der Rand der Mütze hinein, das Gesicht nicht.
+Zum Vergleich: Die aktuellen Cover haben den Titel genau in dieser Ecke.
 
 ## Videos
 
