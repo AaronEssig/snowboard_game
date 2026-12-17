@@ -7,12 +7,6 @@ import { levelOf, levelReward, rewardText, missionText, missionReward, missionPr
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-/** Leiste oben: ab einer Million kurz (1.35M, abgerundet), sonst schiebt die Zahl auf schmalen Handys den Ton-Knopf aus dem Bild */
-const short = (n: number) => {
-  if (n < 1e6) return fmt(n);
-  const d = n >= 1e8 ? 0 : n >= 1e7 ? 1 : 2;
-  return `${Math.floor(n / 10 ** (6 - d)) / 10 ** d}M`;
-};
 const rar = (r: Rarity) => RARITIES[rarityIndex(r)];
 const FLAKE = '<svg class="flake-inline" aria-hidden="true"><use href="#i-flake"/></svg>';
 const KIND_NAME: Record<Skin['kind'], string> = { board: 'board', outfit: 'outfit', trail: 'trail' };
@@ -242,8 +236,8 @@ export class Menu {
 
   refresh() {
     const s = this.h.save;
-    $('menuPts').textContent = short(s.points);
-    $('menuBest').textContent = short(s.bestRun);
+    $('menuPts').textContent = fmt(s.points);
+    $('menuBest').textContent = fmt(s.bestRun);
     $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
     $('panelPts').textContent = fmt(s.points);
     const lv = levelOf(s.xp);
@@ -327,7 +321,7 @@ export class Menu {
         btn.className = 'btn sm primary';
         btn.innerHTML = `<span class="price">${FLAKE} ${fmt(b.price)}</span>`;
         btn.disabled = s.points < b.price;
-        btn.setAttribute('aria-label', `Buy ${b.name} for ${fmt(b.price)} flakes`);
+        btn.setAttribute('aria-label', `Buy ${b.name} for ${fmt(b.price)} points`);
         btn.onclick = () => {
           if (this.h.onBuyBoard(i)) this.render();
           else this.h.deny();
@@ -366,7 +360,7 @@ export class Menu {
       btn.className = 'btn sm primary';
       btn.innerHTML = `<span class="price">${FLAKE} ${fmt(price)}</span>`;
       btn.disabled = s.points < price;
-      btn.setAttribute('aria-label', `Make runs longer for ${fmt(price)} flakes`);
+      btn.setAttribute('aria-label', `Make runs longer for ${fmt(price)} points`);
       btn.onclick = () => {
         if (this.h.onBuyRunLen()) this.render();
         else this.h.deny();
@@ -401,7 +395,7 @@ export class Menu {
     this.body.appendChild(list);
     const note = document.createElement('p');
     note.className = 'panel-note';
-    note.textContent = 'Missions count across all your runs. Finish one and a new one takes its place. Every run earns XP, and each new level gives a reward.';
+    note.textContent = 'Missions count across all your runs. Finish one and a harder one takes its place. Every run earns XP, and each new level gives a reward.';
     this.body.appendChild(note);
   }
 
@@ -435,7 +429,7 @@ export class Menu {
         btn.className = 'btn' + (m.n === 1 && !mine ? ' primary' : '');
         btn.innerHTML = `<b>Open ${m.n}</b><small>${FLAKE} ${fmt(price)}</small>${m.pay < m.n ? `<em>${m.n - m.pay} free</em>` : ''}`;
         btn.disabled = s.points < price;
-        btn.setAttribute('aria-label', `Open ${m.n} ${c.name}${m.n > 1 ? 's' : ''} for ${fmt(price)} flakes`);
+        btn.setAttribute('aria-label', `Open ${m.n} ${c.name}${m.n > 1 ? 's' : ''} for ${fmt(price)} points`);
         btn.onclick = () => this.openCrates(c, m.n);
         row.appendChild(btn);
       }
@@ -444,7 +438,7 @@ export class Menu {
     }
     const note = document.createElement('p');
     note.className = 'panel-note';
-    note.innerHTML = `Crates hold board graphics, outfits and snow trails, from bunny hill to gold peak. Doubles pay flakes back, up to ${fmt(DUPLICATE_REFUND.mythic)}.`;
+    note.innerHTML = `Crates hold board graphics, outfits and snow trails, from bunny hill to gold peak. Doubles pay points back, up to ${fmt(DUPLICATE_REFUND.mythic)}.`;
     this.body.appendChild(note);
   }
 
@@ -590,7 +584,7 @@ export class Menu {
         <img alt="" src="${skinThumb(s, 200)}">
         <span class="rrow">${mark(s.rarity, 18)}${x.name} ${KIND_NAME[s.kind]}</span>
         <h3>${s.name}</h3>
-        ${res.dupe ? `<span class="status dupe">Double: +${fmt(DUPLICATE_REFUND[s.rarity])} flakes</span>` : '<span class="status">New</span>'}
+        ${res.dupe ? `<span class="status dupe">Double: +${fmt(DUPLICATE_REFUND[s.rarity])} points</span>` : '<span class="status">New</span>'}
         ${res.dupe ? '' : '<button class="btn sm primary equip">Wear it</button>'}
       </div>`;
       const eqBtn = this.stage.querySelector('.equip') as HTMLButtonElement | null;
@@ -683,11 +677,11 @@ export class Menu {
     const dupes = res.filter((r) => r.dupe);
     const back = dupes.reduce((a, r) => a + DUPLICATE_REFUND[r.skin.rarity], 0);
     const sum = $('crateSum');
-    if (res.length === 1) sum.innerHTML = res[0].dupe ? 'Already in your locker, so you got flakes back.' : 'Added to your locker.';
+    if (res.length === 1) sum.innerHTML = res[0].dupe ? 'Already in your locker, so you got points back.' : 'Added to your locker.';
     else {
       const parts: string[] = [];
       if (fresh) parts.push(`<b>${fresh} new</b> for your locker`);
-      if (dupes.length) parts.push(`<b>${dupes.length} double${dupes.length > 1 ? 's' : ''}</b> paid back ${fmt(back)} flakes`);
+      if (dupes.length) parts.push(`<b>${dupes.length} double${dupes.length > 1 ? 's' : ''}</b> paid back ${fmt(back)} points`);
       sum.innerHTML = parts.join(', ') + '. Tap an item to wear it.';
     }
     const l = this.last!;

@@ -110,8 +110,7 @@ export class Audio {
 
   unlock() {
     if (this.ctx) {
-      // 'suspended' oder (iOS, nach Anruf oder Tab-Wechsel) 'interrupted': innerhalb der Geste wieder starten
-      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      if (this.ctx.state === 'suspended') this.ctx.resume();
       this.primeMusic();
       if (this.musicMode) this.syncMusic();
       return;

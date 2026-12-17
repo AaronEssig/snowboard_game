@@ -117,9 +117,8 @@ export class Leaderboard {
     this.store();
     this.cache.clear();
     if (!this.online) return;
-    // Der Rang auf der Ergebnis-Karte wartet höchstens 8 s auf die Antwort. Die Anfrage selbst läuft weiter:
-    // auf schwacher Leitung braucht der Eintrag (mit Fahrlinie) länger, und abgebrochen käme er nie an.
-    await Promise.race([this.send(score, secs, extra), new Promise<void>((r) => setTimeout(r, 8000))]);
+    // wie in 6.1.1: die Ergebnis-Karte wartet auf die Antwort
+    await this.send(score, secs, extra);
   }
 
   private async send(score: number, secs: number, extra?: { course: string; ghost: string }) {

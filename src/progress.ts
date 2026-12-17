@@ -96,43 +96,18 @@ export function missionProgress(m: Mission) {
   return `${fmt(m.n)}/${fmt(m.target)}`;
 }
 
-/** Missionen, die Können verlangen: höchstens eine davon gleichzeitig, damit nie alle drei Plätze festhängen */
-const HARD_KINDS: MissionKind[] = ['spins', 'fire', 'combo', 'runScore'];
-/** ON FIRE braucht 7.000 gesicherte Combo-Punkte in einem Lauf: als Mission erst, wenn der beste Lauf klar darüber liegt */
-const FIRE_FROM = 10_000;
-
-/** Bestwert-Missionen richten sich nach dem eigenen Rekord: gut 10 % darüber, nie über dem Stufen-Ziel */
-function ownTarget(s: SaveData, k: MissionKind, tier: number) {
-  const top = TARGETS[k][tier];
-  if (!MAX_KINDS.includes(k)) return top;
-  const record = k === 'combo' ? s.best : s.bestRun;
-  return Math.min(top, Math.max(TARGETS[k][0] / 2, Math.ceil((record * 1.1) / 500) * 500));
-}
-
 function newMission(s: SaveData, skip: MissionKind[]): Mission {
   const tier = Math.min(5, Math.floor(s.missionsDone / 3));
-  const hard = s.missions.some((m) => HARD_KINDS.includes(m.k));
-  const pool = (Object.keys(TARGETS) as MissionKind[]).filter(
-    (k) => !skip.includes(k) && !(hard && HARD_KINDS.includes(k)) && !(k === 'fire' && s.bestRun < FIRE_FROM),
-  );
+  const pool = (Object.keys(TARGETS) as MissionKind[]).filter((k) => !skip.includes(k));
   const k = pool[Math.floor(Math.random() * pool.length)];
-  return { k, target: ownTarget(s, k, tier), n: 0, tier, done: false };
+  return { k, target: TARGETS[k][tier], n: 0, tier, done: false };
 }
 
-/**
- * Immer drei Missionen; erledigte werden (zwischen den Läufen) durch neue ersetzt, nie durch dieselbe Art.
- * Alte Spielstände: zu hohe Bestwert-Ziele werden einmal auf den eigenen Rekord gesenkt, eine ON-FIRE-Mission
- * ohne Fortschritt wird getauscht, solange ON FIRE außer Reichweite ist.
- */
+/** Immer drei Missionen; erledigte werden (zwischen den Läufen) durch neue ersetzt. */
 export function refillMissions(s: SaveData) {
   const valid = (m: Mission) => m && typeof m.k === 'string' && m.k in TARGETS && typeof m.n === 'number' && typeof m.target === 'number';
-  const gone = s.missions.filter((m) => valid(m) && m.done).map((m) => m.k);
-  s.missions = s.missions.filter((m) => valid(m) && !m.done && !(m.k === 'fire' && m.n === 0 && s.bestRun < FIRE_FROM));
-  for (const m of s.missions) {
-    const own = ownTarget(s, m.k, 5);
-    if (MAX_KINDS.includes(m.k) && m.n < own) m.target = Math.min(m.target, own);
-  }
-  while (s.missions.length < 3) s.missions.push(newMission(s, [...gone, ...s.missions.map((m) => m.k)]));
+  s.missions = s.missions.filter((m) => valid(m) && !m.done);
+  while (s.missions.length < 3) s.missions.push(newMission(s, s.missions.map((m) => m.k)));
 }
 
 /**
@@ -213,25 +188,9 @@ export const ROOKIE: { run: number; r: Reward }[] = [
   { run: 10, r: crate('c_pro') },
 ];
 export const ROOKIE_LEN = 10;
-/**
- * Danach geht die Straße ohne Ende weiter, damit es immer ein nächstes Ziel gibt:
- * jede 5. Abfahrt Flocken, jede 10. eine Powder Crate, jede 30. eine Pro Crate.
- */
-export const ROAD_STEP = 5;
-const roadAt = (run: number): Reward | null =>
-  run <= ROOKIE_LEN || run % ROAD_STEP ? null : run % 30 === 0 ? crate('c_pro') : run % 10 === 0 ? crate('c_basic') : { kind: 'points', n: 5000 };
 /** nächste offene Station nach `runs` fertigen Läufen */
-export const rookieNext = (runs: number): { run: number; r: Reward } => {
-  const fix = ROOKIE.find((x) => x.run > runs);
-  if (fix) return fix;
-  const run = (Math.floor(runs / ROAD_STEP) + 1) * ROAD_STEP;
-  return { run, r: roadAt(run)! };
-};
-/** Station genau nach Lauf Nr. `runs` (oder null) */
-export const rookieAt = (runs: number): { run: number; r: Reward } | null => {
-  const r = ROOKIE.find((x) => x.run === runs)?.r ?? roadAt(runs);
-  return r ? { run: runs, r } : null;
-};
+export const rookieNext = (runs: number) => ROOKIE.find((x) => x.run > runs) ?? null;
+export const rookieAt = (runs: number) => ROOKIE.find((x) => x.run === runs) ?? null;
 
 // ---------------------------------------------------------------- Bonusläufe
 
@@ -239,5 +198,5 @@ export const rookieAt = (runs: number): { run: number; r: Reward } | null => {
 export const isGolden = (runNo: number) => runNo >= 4 && runNo % 4 === 0;
 /** Serie in einer Sitzung: ab dem 2. Lauf +10 % je Lauf, höchstens +50 % */
 export const streakBonus = (sessionRun: number) => Math.min(0.5, Math.max(0, sessionRun - 1) * 0.1);
-/** grob in Sekunden (für die Anzeige): 150 m bei rund 20 m/s */
-export const RUN_SECS = 7;
+/** grob in Sekunden (für die Anzeige) */
+export const RUN_SECS = 9;

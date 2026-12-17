@@ -83,16 +83,16 @@
         <section class="m-lb" id="lb" aria-label="Leaderboard">
           <div class="lb-tabs" role="tablist" aria-label="Leaderboard period">
             <svg class="lb-cup" aria-hidden="true"><use href="#i-trophy" /></svg>
-            <button role="tab" data-p="day" aria-selected="true">Today</button>
+            <button role="tab" data-p="all" aria-selected="true">All time</button>
             <button role="tab" data-p="week" aria-selected="false">Week</button>
-            <button role="tab" data-p="all" aria-selected="false">All time</button>
+            <button role="tab" data-p="day" aria-selected="false">Today</button>
           </div>
           <ol class="lb-list" id="lbList" role="tabpanel" aria-live="polite"></ol>
           <button class="lb-more" id="lbMore" aria-expanded="false">Show top 10</button>
           <p class="lb-note">Only your runs on this device so far</p>
         </section>
         <div class="m-bottom">
-          <div class="m-info"><p class="m-day" id="menuDay" aria-live="off"></p><button class="m-gift" id="dailyChip" disabled></button></div>
+          <p class="m-day" id="menuDay" aria-live="off"></p>
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">
             <button class="b-tile t-crate" data-panel="crates" aria-label="Crates" title="Crates"><svg><use href="#i-crate" /></svg><em class="badge" id="crateDot"></em></button>
@@ -138,7 +138,7 @@
           <label class="switch-row"><span>Music</span><button class="switch" id="musicBtn" role="switch" aria-checked="true"><i></i></button></label>
           <label class="switch-row" title="Top riders of the day as ghosts"><span>Ghosts</span><button class="switch" id="ghostsBtn" role="switch" aria-checked="true" aria-label="Top riders as ghosts"><i></i></button></label>
         </div>
-        <p class="pause-keys desktop-only"><kbd>P</kbd> resume</p>
+        <p class="pause-keys desktop-only"><kbd>Esc</kbd> resume</p>
       </div>
     </div>
 
@@ -156,8 +156,8 @@
         <ul class="e-miss" id="runMissions"></ul>
         <ol class="goal-list" id="runGoals"></ol>
         <div class="e-next" id="runNext"></div>
+        <button class="b-ad big" id="doubleBtn"><svg><use href="#i-play" /></svg><span>Double it</span><b id="doubleAmt">0</b></button>
         <div class="e-btns">
-          <button class="b-ad big" id="doubleBtn" title="Watch an ad to double your flakes"><svg><use href="#i-tv" /></svg><span>Double it</span><b id="doubleAmt">0</b></button>
           <button class="b-sec" id="runTopBtn">Menu</button>
           <button class="b-play" id="runAgainBtn">Ride again</button>
         </div>
@@ -172,7 +172,7 @@
         <p class="d-streak" id="dailyStreak"></p>
         <ol class="d-row" id="dailyRow"></ol>
         <button class="b-play" id="dailyClaim"><span>Claim</span></button>
-        <button class="b-ad" id="dailyDouble" title="Watch an ad to claim twice"><svg><use href="#i-tv" /></svg><span>Claim ×2</span></button>
+        <button class="b-ad" id="dailyDouble"><svg><use href="#i-play" /></svg><span>Claim ×2</span></button>
       </div>
     </div>
 

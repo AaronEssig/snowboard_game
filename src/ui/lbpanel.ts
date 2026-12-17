@@ -1,14 +1,11 @@
-// Bestenliste im Startmenü: durchsichtige Tafel mit Reitern Heute / Woche / Insgesamt.
+// Bestenliste im Startmenü: durchsichtige Tafel mit Reitern Insgesamt / Woche / Heute.
 import { Leaderboard, LbView, Period } from '../leaderboard';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
 export class LbPanel {
-  /** "Today" zuerst: die Liste zur Tagesstrecke, auf der auch ein neuer Spieler oben stehen kann */
-  private period: Period = 'day';
-  /** der Spieler hat selbst einen Reiter gewählt: dann bleibt es dabei */
-  private picked = false;
+  private period: Period = 'all';
   private seq = 0;
   private list = $('lbList');
   private root = $('lb');
@@ -16,8 +13,8 @@ export class LbPanel {
   constructor(private lb: Leaderboard) {
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) {
       b.addEventListener('click', () => {
-        this.picked = true;
-        this.select(b.dataset.p as Period);
+        this.period = b.dataset.p as Period;
+        for (const o of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) o.setAttribute('aria-selected', String(o === b));
         this.refresh();
       });
     }
@@ -30,24 +27,11 @@ export class LbPanel {
     });
   }
 
-  private select(p: Period) {
-    this.period = p;
-    for (const o of this.root.querySelectorAll<HTMLButtonElement>('.lb-tabs button')) o.setAttribute('aria-selected', String(o.dataset.p === p));
-  }
-
   async refresh() {
     const n = ++this.seq;
     this.root.classList.add('loading');
-    if (!this.picked) this.select('day');
-    let v = await this.lb.view(this.period);
+    const v = await this.lb.view(this.period);
     if (n !== this.seq) return;
-    // die Tagesliste beginnt um 0 Uhr UTC neu: steht dort noch fast niemand (und man selbst auch nicht), sieht das Spiel
-    // leer aus. Dann die Woche zeigen, solange der Spieler nicht selbst gewählt hat.
-    if (!this.picked && v.online && v.rows.length < 3 && !v.me && !v.rows.some((r) => r.me)) {
-      this.select('week');
-      v = await this.lb.view('week');
-      if (n !== this.seq) return;
-    }
     this.root.classList.remove('loading');
     this.render(v);
   }

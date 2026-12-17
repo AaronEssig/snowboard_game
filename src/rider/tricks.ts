@@ -205,9 +205,8 @@ export class TrickRunner {
     let bailReason = '';
     // Stürze nur durch eigene Fehler (zu spät/zu viel gedreht). In der Luft lenkt man nicht,
     // also wird eine harte Landung nur wackelig, nie ein Sturz.
-    // (sagt, was passiert ist: die Drehung wurde nicht fertig, meist weil sie zu spät begonnen hat)
-    if (restFlip > 0.55) bailReason = 'Flip not finished';
-    else if (restSpin > 0.7) bailReason = 'Spin not finished';
+    if (restFlip > 0.55) bailReason = 'Over-rotated';
+    else if (restSpin > 0.7) bailReason = 'Too late!';
     const bail = bailReason !== '';
     const sketchy = !bail && (restSpin > 0.3 || impact > IMPACT_SKETCHY);
     const flips = Math.round(this.flipT / TAU);
