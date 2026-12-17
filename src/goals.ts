@@ -27,7 +27,7 @@ const REWARD = [300, 450, 650, 900, 1200];
 /** Stufe 0..4 aus der Zahl der bisher geschafften Ziele. */
 export const goalTier = (done: number) => Math.min(4, Math.floor(done / 5));
 
-function make(kind: GoalKind, t: number, caps?: CourseCaps): Goal {
+function make(kind: GoalKind, t: number): Goal {
   const pick = (a: number[]) => a[t];
   let target = 0, text = '', w = 1;
   switch (kind) {
@@ -41,20 +41,11 @@ function make(kind: GoalKind, t: number, caps?: CourseCaps): Goal {
     case 'mult': target = pick([1.6, 1.9, 2.2, 2.5, 2.8]); text = `Build a ×${target} combo`; w = 1.1; break;
     case 'combo': target = pick([500, 900, 1500, 2400, 3600]); text = `Bank a combo worth ${fmt(target)}`; w = 1.2; break;
     case 'runScore': target = pick([2000, 3500, 5500, 8000, 11000]); text = `Score ${fmt(target)} this run`; break;
-    // immer über dem Grundtempo des Boards: sonst hakt sich das Ziel am Start von selbst ab
-    case 'speed': target = Math.max(pick([70, 76, 82, 88, 94]), Math.ceil(((caps?.kmh ?? 0) + 4) / 2) * 2); text = `Hit ${target} km/h`; w = 0.8; break;
+    case 'speed': target = pick([70, 76, 82, 88, 94]); text = `Hit ${target} km/h`; w = 0.8; break;
     case 'noBail': target = 1; text = 'Reach the finish without a bail'; w = 1.3; break;
     case 'flakes': target = pick([12, 20, 28, 36, 45]); text = `Collect ${target} snowflakes`; break;
   }
   return { kind, target, text, reward: Math.round((REWARD[t] * w) / 50) * 50, done: false, count: 0 };
-}
-
-/** Was die heutige Strecke bis zum Ziel bietet: ohne Halfpipe oder XXL werden die Ziele dazu getauscht */
-export interface CourseCaps {
-  pipe: boolean;
-  xxl: boolean;
-  /** Grundtempo des Boards in km/h (Tempo-Ziele liegen darüber) */
-  kmh?: number;
 }
 
 export class RunGoals {
@@ -62,37 +53,18 @@ export class RunGoals {
   onDone: (g: Goal) => void = () => {};
   private bailed = false;
 
-  /**
-   * caps: was die heutige Strecke bietet. Ohne (erster Lauf eines neuen Spielers) wird genau wie in 6.1.1 gezogen:
-   * derselbe Topf, dieselben Zufallszahlen, dieselben Zielwerte, nichts getauscht.
-   */
-  constructor(tier: number, rand: () => number, caps?: CourseCaps) {
-    // Ziehung wie in 6.1.1 (derselbe Topf, dieselben Regeln) ...
+  constructor(tier: number, rand: () => number) {
     const pool: GoalKind[] = ['spin', 'air', 'grinds', 'grindT', 'pipeAirs', 'clean', 'mult', 'combo', 'runScore', 'speed', 'noBail', 'flakes', 'flakes'];
     if (tier >= 1) pool.push('xxl');
     // höchstens ein reines Punkte-Ziel, damit die drei sich unterscheiden
     const scoreKinds: GoalKind[] = ['combo', 'runScore'];
-    const kinds: GoalKind[] = [];
-    while (kinds.length < 3 && pool.length) {
+    while (this.list.length < 3 && pool.length) {
       const i = Math.floor(rand() * pool.length);
       const k = pool.splice(i, 1)[0];
-      if (kinds.includes(k)) continue;
-      if (scoreKinds.includes(k) && kinds.some((x) => scoreKinds.includes(x))) continue;
-      kinds.push(k);
+      if (this.list.some((g) => g.kind === k)) continue;
+      if (scoreKinds.includes(k) && this.list.some((g) => scoreKinds.includes(g.kind))) continue;
+      this.list.push(make(k, tier));
     }
-    // ... dann wird ein Ziel, das heute nicht zu schaffen ist, gegen ein Trick-Ziel getauscht: keine Halfpipe oder kein
-    // XXL-Kicker vor dem Ziel, und die Grind-Dauer ab Stufe 1 (auf dem Rail kann man nicht bremsen; selbst die längste
-    // Box gibt nur auf Stufe 0 genug her). Getauscht wird nur gegen Ziele, die Können verlangen: Ziele, die sich von
-    // selbst erfüllen (ohne Sturz ins Ziel, Tempo, Flocken), kommen genau so oft wie in 6.1.1.
-    const open = (k: GoalKind) => !caps || ((k !== 'pipeAirs' || caps.pipe) && (k !== 'xxl' || caps.xxl) && (k !== 'grindT' || tier === 0));
-    for (let n = 0; n < kinds.length; n++) {
-      if (open(kinds[n])) continue;
-      const alt = (['spin', 'mult', 'combo'] as GoalKind[]).filter(
-        (k) => !kinds.includes(k) && !(k === 'combo' && kinds.includes('runScore')),
-      );
-      kinds[n] = alt[Math.floor(rand() * alt.length)];
-    }
-    this.list = kinds.map((k) => make(k, tier, caps));
   }
 
   private hit(g: Goal) {

@@ -4,7 +4,7 @@ import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPL
 import { Course, HALF_W } from './world/course';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
+import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -138,8 +138,6 @@ export class Game {
   private endAt = 0;
   /** seit die Karte steht, wurde ein Finger oder die Maus neu aufgesetzt (erst dann zählen Tipps auf ihre Knöpfe) */
   private endDown = false;
-  /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
-  private toldDaily = false;
   private doubled = false;
   private lastSize: string | undefined;
   private menuTick = 0;
@@ -851,18 +849,6 @@ export class Game {
     this.relinkIdle();
   }
 
-  /** Was die heutige Strecke bis zum Ziel bietet (Halfpipe, XXL-Kicker): für die Lauf-Ziele */
-  private courseCaps(): CourseCaps {
-    const c = this.course;
-    if (this.caps && this.caps.seed === c.seed && this.caps.finish === c.finish) return this.caps;
-    const probe = new Course(c.seed, c.finish);
-    probe.ensure(c.finish);
-    const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
-    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL') };
-    return this.caps;
-  }
-  private caps: (CourseCaps & { seed: number; finish: number }) | null = null;
-
   private rebuildCourse() {
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
     this.view.reset(this.course);
@@ -1030,9 +1016,7 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
-    // Ziele, die die heutige Strecke hergibt (6.2), erst ab dem zweiten Lauf: der erste zieht genau wie 6.1.1
-    const caps = this.save.runs >= 1 ? { ...this.courseCaps(), kmh: this.rider.phys.cruise * 3.6 } : undefined;
-    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, caps);
+    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
     this.goals.onDone = (g) => this.onGoal(g);
@@ -1825,12 +1809,6 @@ export class Game {
     near.innerHTML = '';
     // knapp am eigenen Rekord vorbei: groß und motivierend, aber nur wenn es wirklich knapp ist
     if (!best && prevBest > 0 && total < prevBest && total > 0 && prevBest - total <= prevBest * 0.35) this.nearLine(`Only <b>${fmt(prevBest - total)}</b> to beat your best!`);
-    // erster Spieltag: einmal je Sitzung sagen, dass morgen etwas wartet (den Tagesbonus gibt es ab dem zweiten Tag).
-    // Kurz, damit die Zeile wie "Only X to beat your best!" einzeilig bleibt (sonst rutscht "Menu" am Handy quer aus dem Bild)
-    else if (!this.toldDaily && this.save.runs >= 3 && this.save.firstDay === today && this.save.dailyDay === '') {
-      this.toldDaily = true;
-      this.nearLine('<b>Daily bonus</b> tomorrow!');
-    }
     $('runRank').classList.add('hidden');
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;

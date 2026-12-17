@@ -153,3 +153,32 @@ Fragen an dich:
 3. Bitte 6.2.2 im **gleichen Tageszeit-Fenster** vergleichen wie 6.1.1, und wenn CrazyGames es zeigt, getrennt nach Betriebssystem (iOS / Android / PC).
 
 Möglich als nächster Schritt (nicht gemacht, braucht eine Server-Änderung): den Trichter nach Gerät/Betriebssystem trennen, damit ein iOS-Effekt direkt sichtbar wird.
+
+## 8. Endgültiger Umfang (auf `main` 268d1f6, nach dem Review)
+
+Abschnitte 4 bis 6 beschreiben den ersten Stand von 6.2.3 (Branch `claude/v6.2.3`). Für die endgültige Fassung (Branch `claude/v6.2.3-final`) liegt 6.2.3 auf `main` (6.2.2 live). Drei Teile sind wieder draußen, weil sie Lauf 2 bis 10 verändern und Lauf 2 bis 10 der Teil des Trichters ist, der gerade wieder steigt (6.2.2: 55 % mit zwei Läufen, wie 6.1.1):
+
+- Lauf-Ziele und Missionen ab Lauf 2 passend zur Strecke: `src/goals.ts` ist wieder gleich wie `main`, die Missions-Ziehung in `src/progress.ts` auch, der Missions-Text im Menü ebenso.
+- Missions-Ziele nach dem eigenen Rekord, höchstens eine schwere Mission zugleich, ON FIRE erst in Reichweite.
+- "Daily bonus tomorrow!" auf der Ergebnis-Karte.
+
+Ob sie helfen, lässt sich nur live messen. Kommen sie zurück, dann einzeln, jeweils mit eigener Version.
+
+Zwei kleine Teile aus 6.2.1 waren schon im ersten Stand von 6.2.3 enthalten, stehen in Abschnitt 4 aber nicht einzeln: Banner unter der Ergebnis-Karte nur, wenn es darunter passt, und nach "Double it" fällt die nächste Zwischenwerbung aus. Beide wirken nur nach Lauf 1 und nur auf Werbung.
+
+Prüfungen der endgültigen Fassung (alle lokal, nachgebautes SDK, kein echter Server):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Erster Lauf Bild für Bild gegen 6.2.2 (PC ruhig, PC folgt dem Tutorial, Handy quer) | gleich (Punkte, Stürze, Tricks, Hinweise, Tor, Trichter, Netz, Speicher-Schlüssel); Position 0 bis 2 m; nur weniger Data-Modul-Aufrufe (PC 12 → 3, Handy quer viele → 2) |
+| Neuer Spieler bis Lauf 3, PC/hochkant/quer | 45/45 |
+| Login und Speichern | 20/20, 23/23, 33/33, 19/19, 4/4, 18/18 |
+| Werbe-Sperre | 24/25 (gewollt: "happytime" beim Verdoppeln wie 6.2.2) |
+| Werbung in der Blende | 11/11 |
+| Tasten auf der Ergebnis-Karte gegen 6.2.2 | 10/11 gleich, der elfte gewollt ("R" unter Werbung) |
+| Ghost-Farben, Ghost-Plätze | wie 6.2.2; 10/10 |
+| Ergebnis-Karte | 33 bestanden; 24 Prüfungen auf "Daily bonus tomorrow!" schlagen erwartungsgemäß fehl, weil der Hinweis raus ist |
+| Spam-Bot, Stürze/min Brett 0 / 5 | Flip 0,1 s: 31,1/26,4 (6.2.2 gleich, 6.1.1 31,2/26,8); Flip 0,2 s und Wisch-Flip 0,2 s: 28,6/25,6 (6.2.2 gleich, 6.1.1 28,8/25,8) |
+| Produktions-Build | PC und Handy bis zur Ergebnis-Karte, "v6.2.3", 0 Anfragen an den echten Server, keine Fehler |
+
+Die Änderungsliste mit Begründung und Test je Punkt steht in `update-v6.2.3.md`.
