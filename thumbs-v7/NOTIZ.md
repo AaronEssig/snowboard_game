@@ -1,58 +1,43 @@
 # Vorschaubilder und Vorschauvideos v7 (Entwürfe)
 
 Ziel: höhere CTR (Desktop 1,94 % auf mindestens 2,56 %, Mobile 3,67 % auf mindestens 3,95 %).
-Alles hier sind Entwürfe. Nichts davon ist hochgeladen, und am Spiel-Code wurde nichts geändert.
+Alles hier sind Entwürfe. Nichts ist hochgeladen, am Spiel-Code wurde nichts geändert.
 
 ## Empfehlung
 
-**Die stärkste Skizze ist B ("Schafft er das?").** Das ist eine Einschätzung, keine Messung.
-Ob die CTR wirklich steigt, zeigt erst das Portal nach dem Wechsel.
+**B ("Schafft er das?") jetzt als Haupt-Cover.** Das ist eine Einschätzung aus Messungen am Bild, keine CTR-Messung. Ob die CTR steigt, zeigt erst das Portal nach dem Hochladen.
 
-Warum B:
-- **Das Gesicht ist bei 230 px am größten.** Es füllt etwa ein Drittel der Kachel (siehe `kacheltest-230px.png`).
-  Weit offene Augen und offener Mund lesen sich auch auf dem Handy sofort.
-- **B ist das hellste Bild.** Weiß-blauer Gletscher-Schnee hebt sich am stärksten vom dunklen CrazyGames-Hintergrund ab.
-  Die orange Jacke ist die Gegenfarbe zum Blau.
-- **Eine Figur, eine Frage.** Der Fahrer schaut nach oben, sein Schatten liegt weit unten.
-  Das erzeugt die Frage "Schafft er das?" ohne Text.
-- **Ruhig.** Bei 230 px sind A und C deutlich unruhiger.
+- **Ein klarer Gedanke:** großes Gesicht, halb Freude, halb Schreck; darunter viel Luft bis zum eigenen Schatten; dazu Bewegungslinien und Schnee-Spur. Die Frage "Schafft er das?" kommt ohne Text.
+- **Stärkster Kontrast** zum dunklen CrazyGames-Hintergrund (#11121c): Randstreifen 15,1 bis 15,5 : 1. A: 9,0 bis 9,6 : 1, C: 9,6 bis 12,3 : 1, aktuelle Cover: 6,6 bis 6,9 : 1.
+- **Gesicht groß genug:** bei 230 px Kachelbreite 43 bis 52 px breit (A: 44 bis 56 px).
+- **Ecke oben links frei:** In A und B liegt kein Pixel von Fahrer oder Titel in der Label-Zone.
 
-Schwächen von B:
-- Bei 230 px ist der Schatten unten klein. Die Höhe liest man erst ab etwa 300 px gut.
-- Von der Strecke sieht man wenig: kaum Sprünge, keine Ghosts.
+**Messfenster:** Die laufende Periode geht vom Neustart am 17.12. bis frühestens etwa 24.12. B soll sie möglichst ganz abdecken.
+A ("Weihnachten") deshalb nur als Feiertags-Cover nach dem Ende der Periode (etwa 24.12. bis 26.12.), danach wieder B. Wird A vorher hochgeladen, misst der Zeitraum 17.–24.12. A statt B.
 
-**Vorschlag:** B als neues Haupt-Cover. A nur über Weihnachten (bis etwa 26.12.), danach zurück zu B.
-C ist die Variante für später: Cover-Tests ("artwork experiments", je die Hälfte der Spieler sieht ein Cover) gibt es bei CrazyGames erst nach dem Full Launch.
-Im Basic Launch heißt ein Wechsel: normales Art-Update, das sofort live geht, und Vorher-nachher-Vergleich im Portal.
+- **A** passt zur Saison und zum CrazyGames-Tag "Christmas", ist hell und hat ein großes Gesicht. Im Bild ist aber mehr los (Mütze, Lichterketten, Kisten, Schanze), A ist unruhiger als B.
+- **C** zeigt am besten, was Shred Park besonders macht (gegen Ghosts fahren). **So aber nicht hochladen:** C hat Text außer dem Titel (Schilder "#1 SnowQueen", "#2 Kai", "#3 PowderPete", quer und quadratisch zusätzlich das Ziel-Banner "SHRED PARK" bzw. "SHRED") und berührt in allen drei Formaten die Label-Zone. Erst nach einer Überarbeitung.
+- **Cover-Tests** ("artwork experiments", je die Hälfte der Spieler sieht ein Cover) gibt es bei CrazyGames erst nach dem Full Launch. Im Basic Launch ist ein Wechsel ein normales Art-Update: Es geht sofort live, danach vergleicht man vorher und nachher im Portal.
+- **Schwächen von B:** Von der Strecke sieht man wenig. Im Quadrat ist der Schatten bei 230 px nur etwa 17 x 19 px groß. Die Lage des Schattens ist für das Bild gestellt (siehe Anhang).
 
-## Die drei Skizzen
+**Vor dem Hochladen:**
+- Die Videos beginnen noch nicht mit dem Cover. CrazyGames verlangt "Use your static cover as the opening frame". Vorschlag: das jeweils aktive Cover als kurzes Standbild voranstellen. Bis 20 s ist Platz (längere Videos kürzt CrazyGames), die Videos haben 15,8 s.
+- Der Titel ist kleiner als auf den bisherigen Covern. Auf echter Größe prüfen, ob er bei 230 px lesbar ist.
 
-| Skizze | Idee | Stärke | Schwäche |
-|---|---|---|---|
-| A Weihnachten | Fahrer mit Weihnachtsmütze über einer riesigen Schanze, Lichterketten, fliegende Geschenk-Kisten, Abenddämmerung, Schneefall | passt zur Saison und zum CrazyGames-Tag "Christmas"; viel los | Gesicht klein; dunkler Himmel, also wenig Kontrast zum dunklen Seiten-Hintergrund |
-| B "Schafft er das?" | Gesicht groß und nah, halb Freude, halb Schreck; darunter großer Abstand bis zum Boden; Bewegungslinien; Schnee-Spur | größtes Gesicht, hellstes Bild, ein klarer Gedanke | Höhe bei 230 px nur angedeutet; zeigt wenig vom Spiel |
-| C Ghost-Rennen | unser Fahrer vorne mit Jubel-Gesicht; dahinter drei leuchtende, durchsichtige Ghosts (#1 SnowQueen, #2 Kai, #3 PowderPete) mit den Rang-Schildern aus dem Spiel | zeigt, was Shred Park besonders macht: gegen andere Fahrer antreten; bunt und hell | mehr Figuren, also unruhiger; Namen erst ab etwa 300 px lesbar, darunter nur farbige Schilder |
+## Anhang
 
-Jede Skizze gibt es in drei Formaten: `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png`, `cover-square-800x800.png`.
-Der einzige Text ist der Titel "Shred Park", kleiner als auf den bisherigen Covern.
-Keine Rahmen, keine Logos, keine Collagen.
+**Dateien:** `A-weihnachten/`, `B-schafft-er-das/` und `C-ghost-rennen/` mit je `cover-landscape-1920x1080.png`, `cover-portrait-800x1200.png` und `cover-square-800x800.png` (PNG, RGB, genaue Größe).
+`kacheltest-230px.png` zeigt alle Cover als 230 px breite Kacheln auf dunklem Grund (Zeilen: aktuell, A, B, C).
+Keine Rahmen, keine Logos, keine Collagen. In A und B ist der einzige Text der Titel "Shred Park", kleiner als bisher. C hat zusätzlich Schilder mit Text (siehe oben).
 
-**Ecke oben links frei:** Dort kann CrazyGames Labels einblenden, und dort soll nichts Wichtiges stehen ("Show label zone" in der CG-Doku zu Artwork-Experimenten).
-Die Größe dieser Zone nennt die Doku nicht. Freigehalten sind hier die linken 30 % der Breite und die oberen 22 % der Höhe: kein Titel, kein Gesicht, keine Rang-Schilder.
-Bei B ragt in allen drei Formaten höchstens der Rand der Mütze hinein, das Gesicht nicht.
-Zum Vergleich: Die aktuellen Cover haben den Titel genau in dieser Ecke.
+**Videos:** `video/preview-landscape-1920x1080.mp4` und `video/preview-portrait-1080x1620.mp4` (2:3), je 15,8 s, 30 Bilder/s, H.264, ohne Ton.
+- Ein Bot fährt die echte Tagesstrecke vom 28.12.2026 gegen 4 Ghosts mit erfundenen Namen. Das Datum ist bewusst gewählt, weil die Strecke früh eine XL-Schanze hat; im Spiel ergibt sich die Strecke allein aus dem Datum.
+- Eine Fahrt, harte Schnitte, in beiden Formaten gleiche Reihenfolge. Die Ergebnis-Karte läuft im Basic-Launch-Modus, deshalb fehlt wie im Spiel der Knopf "Double it".
+- Bestenliste und Server waren gemockt, `workers.dev` und `crazygames.com` gesperrt: 0 gesperrte Anfragen, 0 Fehler.
 
-## Videos
-
-`video/preview-landscape-1920x1080.mp4` und `video/preview-portrait-1080x1620.mp4` (2:3).
-Beide sind 15,8 s lang, haben 30 Bilder/s, H.264 und keinen Ton.
-Es gibt keinen Text außer dem Spiel selbst, keinen Mauszeiger, kein "Play Now" und keine schwarzen Übergänge.
-
-Es ist eine einzige echte Fahrt, harte Schnitte, gleiche Reihenfolge in beiden Formaten:
-
-| Zeit im Video | Was passiert |
+| Zeit | Was passiert |
 |---|---|
-| 0,0–2,4 s | Absprung schon nach 0,4 s, Double Cork 720 mit Grab, perfekte Landung (+2.250) |
+| 0,0–2,4 s | Absprung nach 0,4 s, Double Cork 720 mit Grab, perfekte Landung (+2.250) |
 | 2,4–4,2 s | PowderPete (#3) überholt, unser Fahrer zieht knapp wieder vorbei |
 | 4,2–6,1 s | Triple Cork 360 von einer L-Schanze |
 | 6,1–7,3 s | Backflip, dabei Überholen von Kai (#2) und PowderPete |
@@ -62,30 +47,15 @@ Es ist eine einzige echte Fahrt, harte Schnitte, gleiche Reihenfolge in beiden F
 | 12,1–13,2 s | Ziel-Banner |
 | 13,2–15,8 s | Ergebnis-Karte "New best!" mit Hochzählen (quer 17.180, hoch 16.680) |
 
-Die Grab-Namen und die Endsumme unterscheiden sich zwischen quer und hoch leicht.
-Ablauf, Zeiten und Punkte im Lauf (15.330) sind gleich.
+**Wie die Bilder entstanden:**
+- Echte Szenen aus dem Spiel (Stand main `268d1f6`), lokal mit dem Renderer des Spiels 2- bis 3-fach größer gerendert und verkleinert. Titel in der Spielschrift Lilita One. Keine Bild-KI.
+- Nur zur Laufzeit in der Szene ergänzt: A Weihnachtsmütze, Lichterketten, Schneefall und Geschenk-Kisten wie im Spiel; B Bewegungslinien und Schnee-Spur entlang der echten Flugbahn; in A, B und C ein stärkeres Gesicht als im Spiel; in C stärker leuchtende Ghosts und größere Schilder.
+- A ist gestellt: Der Fahrer schwebt über der XXL-Schanze und ist zur Kamera gedreht. Die helleren Abendfarben gelten nur für das Bild; den Abendhimmel sieht man nur als warmen Dunst und in einer Ecke.
+- B ist gestellt: Zum echten Schatten kommt ein weicher Fleck, und die Sonnenrichtung ist je Format so gesetzt, dass der Schatten weit unten liegt. Im Hoch- und Quadratformat sind Schilder mit Text ausgeblendet.
+- Gemessen: Gesichtsbreite = Breite von Gesichtshaut, Augen und Mund aus einer Masken-Aufnahme mit gleicher Kamera (ohne Mütze und Umriss). Kontrast = WCAG-Kontrast des äußeren Randstreifens (4 %) gegen #11121c. B: Luft zwischen Fahrer und Schatten-Kern hoch 24 %, quadratisch 16 % der Bildhöhe; quer liegt der Schatten links unten neben dem Fahrer.
 
-## Wie das gemacht wurde
-
-- **Echte Szenen aus dem Spiel** (Stand main `268d1f6`), lokal im Entwicklungs-Server mit dem Renderer des Spiels gerendert.
-  Keine Bild-KI.
-- **Bilder:** Kamera frei gesetzt, 2- bis 3-fach größer gerendert und verkleinert, danach der Titel in der Schrift des Spiels (Lilita One) gesetzt.
-  Nur in der Szene, zur Laufzeit, kamen dazu:
-  - Weihnachtsmütze, Lichterketten, Schneefall;
-  - Geschenk-Kisten, nachgebaut wie die Kisten im Spiel;
-  - in B Bewegungslinien, Schnee-Spur und ein weicher Schatten.
-  - In A, B und C ist das Gesicht stärker als im Spiel (im Spiel lächelt der Fahrer nur klein).
-  - In C leuchten die Ghosts stärker, und die Rang-Schilder sind größer als im Spiel.
-- **Videos:** Ein Bot fährt eine echte Tagesstrecke des Spiels (28.12.2026) mit vier Ghosts.
-  Jedes Bild wurde Schritt für Schritt mit fester Uhr aufgenommen und in Spielzeit geschnitten.
-  Die Ergebnis-Karte läuft im Basic-Launch-Modus, deshalb fehlt dort wie im echten Spiel der Werbe-Knopf "Double it".
-- **Ghosts, Bestenliste und Server sind gemockt.**
-  - Die vier Ghosts (SnowQueen, Kai, PowderPete, Mila_99) sind erfundene Namen.
-  - Ihre Fahrlinien wurden lokal mit Bots aufgenommen, im gleichen Datenformat wie echte Ghosts. Es sind keine Daten echter Spieler.
-  - `workers.dev` und `crazygames.com` waren im Browser gesperrt. Es ging keine einzige Anfrage nach außen (0 gesperrte Anfragen, 0 Fehler).
-
-## Prüfen vor dem Hochladen
-
-- Auf CrazyGames bei echter Größe ansehen (Startseite, Kategorie "Sports", Handy).
-- Beide Videos enden mit der Ergebnis-Karte "New best!". Ohne Karte wären sie nur 13,2 s lang, also unter 15 s. Deshalb ist die Karte drin.
-- Die Videos haben je 11–15 MB. Falls CrazyGames eine kleinere Datei verlangt, lassen sie sich ohne sichtbaren Verlust neu kodieren.
+**Label-Zone:** Oben links kann CrazyGames Labels einblenden ("Show label zone" in der CG-Doku zu Artwork-Experimenten, ohne Größenangabe).
+Unsere Regel: Die linken 30 % der Breite und die oberen 22 % der Höhe bleiben frei von Titel, Gesicht und Fahrer.
+- A und B, alle Formate: mit einer Fahrer-Maske samt Umriss geprüft. 0 Pixel vom Fahrer und 0 Pixel vom Titel liegen in der Zone.
+- C (unverändert): In allen drei Formaten berührt ein Schild den Rand der Zone (quer und quadratisch "#2 Kai" an der Unterkante, hoch "#3 PowderPete" an der rechten Kante).
+- Die aktuellen Cover haben den Titel genau in dieser Ecke.
