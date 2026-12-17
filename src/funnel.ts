@@ -1,6 +1,7 @@
 // Trichter-Statistik: jedes Gerät meldet einmal, wenn es einen Schritt erreicht (geöffnet, gespielt,
 // erster Lauf ...) und einmal je Tag, wenn es an einem späteren Tag wiederkommt. Gesendet wird nur
 // der Name des Schritts, keine Kennung. Zu sehen auf der Statistik-Seite ("Wo hören die Spieler auf?").
+// Ab 7.0 zusätzlich die Geräteart (dev: 'd' Desktop, 'm' Handy oder Tablet), damit sich beide getrennt auswerten lassen.
 
 const URL_BASE = ((import.meta.env.VITE_LB_URL as string | undefined) || '').replace(/\/+$/, '');
 const KEY = 'shred-park-funnel' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
@@ -19,6 +20,29 @@ interface Store {
   first: string;
   /** zuletzt gemeldeter Tag für "back" */
   last: string;
+}
+
+/**
+ * Geräteart nach dem Browser: Handys und Tablets 'm' (auch iPads, die sich als Mac ausgeben), sonst 'd'.
+ * Nicht nach Touch: Laptops mit Touchscreen zählen als Desktop.
+ */
+const DEV = (() => {
+  try {
+    const ua = navigator.userAgent;
+    return /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)) ? 'm' : 'd';
+  } catch {
+    return 'd';
+  }
+})();
+
+/** Ereignis an den Server schicken (ohne Antwort abzuwarten; der alte Server lehnt unbekannte Namen ab, das schadet nicht) */
+export function sendEvent(ev: string) {
+  if (!URL_BASE) return;
+  try {
+    fetch(URL_BASE + '/event', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ev, v: __APP_VERSION__, dev: DEV }), keepalive: true }).catch(() => {});
+  } catch {
+    /* offline oder gesperrt (Artefakt) */
+  }
 }
 
 function today() {
@@ -86,11 +110,6 @@ export class Funnel {
   }
 
   private send(ev: string) {
-    if (!URL_BASE) return;
-    try {
-      fetch(URL_BASE + '/event', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ev, v: __APP_VERSION__ }), keepalive: true }).catch(() => {});
-    } catch {
-      /* offline oder gesperrt (Artefakt) */
-    }
+    sendEvent(ev);
   }
 }

@@ -108,7 +108,8 @@ function drawBanner() {
   const pill = w2 + 56, gap = 22;
   const x0 = (W - (w1 + gap + pill)) / 2;
   ctx.font = "400 84px 'Lilita One', system-ui, sans-serif";
-  ctx.fillStyle = '#ffffff';
+  // 7.0: "SHRED" gelb wie das Logo im Titelbild
+  ctx.fillStyle = '#FFD21F';
   ctx.fillText(t1, x0, H / 2 - 2);
   ctx.save();
   ctx.translate(x0 + w1 + gap + pill / 2, H / 2 - 4);

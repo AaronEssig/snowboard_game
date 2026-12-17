@@ -436,7 +436,7 @@ export class RiderRig {
     this.mittF = add(mitt());
     this.mittB = add(mitt());
 
-    this.setOutfit({ kind: 'outfit', id: '', name: '', rarity: 'common', jacket: 0xff7a3d, pants: 0x2b3a67, helmet: 0xf2f4f8, goggles: 0x2a2f45, trim: 0xffd23f });
+    this.setOutfit({ kind: 'outfit', id: '', name: '', rarity: 'common', jacket: 0xff7a3d, pants: 0x2b3a67, helmet: 0xffd23f, goggles: 0x2a2f45, trim: 0xffd23f });
     copyPose(this.pose, POSES.stand);
     this.apply();
   }
@@ -456,6 +456,11 @@ export class RiderRig {
     c.eye.setHex(0x141826);
     c.cheek.setHex(0xff8f9a);
     for (const b of this.bodies) b.paint(c);
+  }
+
+  /** Material der Board-Oberseite (Ghosts färben es in ihrer Farbe) */
+  get deck() {
+    return this.deckMat;
   }
 
   setBoard(b: BoardSkin) {

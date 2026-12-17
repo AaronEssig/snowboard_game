@@ -73,6 +73,7 @@
       </div>
       <div class="m-band" aria-hidden="true"></div>
       <div class="m-top">
+        <button class="m-tro chip-st hidden" id="menuTro" aria-label="Trophies" title="Trophies"><span class="tc g"><i></i><b>0</b></span><span class="tc s"><i></i><b>0</b></span><span class="tc b"><i></i><b>0</b></span><span class="tt"><i></i><b>0</b></span></button>
         <div class="m-best chip-st hidden" id="menuBestWrap" title="Best run"><svg><use href="#i-trophy" /></svg><b id="menuBest">0</b></div>
         <div class="m-lvl chip-st" id="menuLvlWrap" title="Level"><span class="lv-badge"><small>Lv</small><b id="menuLvl">1</b></span><i class="lv-mini"><em id="menuXp"></em></i></div>
         <div class="m-pts chip-st" title="Flakes"><svg><use href="#i-flake" /></svg><b id="menuPts">0</b></div>
@@ -83,6 +84,7 @@
         <section class="m-lb" id="lb" aria-label="Leaderboard">
           <div class="lb-tabs" role="tablist" aria-label="Leaderboard period">
             <svg class="lb-cup" aria-hidden="true"><use href="#i-trophy" /></svg>
+            <button role="tab" data-p="trophies" class="lb-tro" aria-selected="false" aria-label="Trophies" title="Trophies" hidden><svg aria-hidden="true"><use href="#i-trophy" /></svg></button>
             <button role="tab" data-p="all" aria-selected="true">All time</button>
             <button role="tab" data-p="week" aria-selected="false">Week</button>
             <button role="tab" data-p="day" aria-selected="false">Today</button>
@@ -92,6 +94,7 @@
           <p class="lb-note">Only your runs on this device so far</p>
         </section>
         <div class="m-bottom">
+          <p class="m-next hidden" id="menuNext" aria-live="off"></p>
           <p class="m-day" id="menuDay" aria-live="off"></p>
           <button class="b-play" id="rideBtn"><svg><use href="#i-play" /></svg><span id="rideLabel">Loading…</span></button>
           <div class="m-row">
@@ -173,6 +176,41 @@
         <ol class="d-row" id="dailyRow"></ol>
         <button class="b-play" id="dailyClaim"><span>Claim</span></button>
         <button class="b-ad" id="dailyDouble"><svg><use href="#i-play" /></svg><span>Claim ×2</span></button>
+      </div>
+    </div>
+
+    <div id="trophy" class="hidden" role="dialog" aria-modal="true" aria-labelledby="trophyTitle">
+      <div class="tro-conf" aria-hidden="true"></div>
+      <div class="card tro-card" data-tier="1">
+        <div class="tro-art" aria-hidden="true">
+          <i class="tro-rays"></i>
+          <svg class="tro-cup" viewBox="0 0 120 120">
+            <defs>
+              <path id="troBowl" d="M30 10h60v26c0 22-13 36-30 36S30 58 30 36Z" />
+              <path id="troHandles" d="M31 20H15c0 20 9 29 21 31M89 20h16c0 20-9 29-21 31" />
+              <clipPath id="troClip"><use href="#troBowl" /></clipPath>
+            </defs>
+            <use href="#troHandles" class="tro-h1" />
+            <use href="#troHandles" class="tro-h2" />
+            <path class="tro-base" d="M52 70h16v13H52ZM40 83h40l4 14H36ZM31 97h58v12a3 3 0 0 1-3 3H34a3 3 0 0 1-3-3Z" />
+            <use href="#troBowl" class="tro-body" />
+            <g clip-path="url(#troClip)"><path class="tro-hi" d="M37 12h9v24c0 12 4 21 10 28h-8c-7-7-11-16-11-28Z" /><rect class="tro-shine" x="-34" y="0" width="18" height="90" /></g>
+            <path class="tro-star" d="m60 21 5.2 10.4 11.4 1.6-8.3 8 2 11.4L60 47l-10.3 5.4 2-11.4-8.3-8 11.4-1.6Z" />
+          </svg>
+          <i class="tro-sp" style="left: 6%; top: 22%"></i>
+          <i class="tro-sp" style="left: 88%; top: 12%; animation-delay: -0.8s"></i>
+          <i class="tro-sp" style="left: 94%; top: 62%; animation-delay: -1.6s"></i>
+          <i class="tro-sp" style="left: 2%; top: 70%; animation-delay: -2.2s"></i>
+        </div>
+        <div class="tro-txt">
+          <h2 id="trophyTitle" class="tro-title">You won a Trophy!</h2>
+          <p class="tro-more hidden" id="trophyMore"></p>
+          <p class="tro-line" id="trophyLine"></p>
+          <p class="tro-streak hidden" id="trophyStreak"></p>
+          <div class="tro-rw" id="trophyReward"></div>
+          <button class="b-play" id="trophyCollect"><span>Collect</span></button>
+          <button class="b-link" id="trophyShelf">See all trophies</button>
+        </div>
       </div>
     </div>
 

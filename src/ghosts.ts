@@ -2,6 +2,7 @@
 // Aufgenommen wird die Figur (Position, Drehung, Haltung) 10× pro Sekunde, gespeichert kompakt als Base64.
 import * as THREE from 'three';
 import { RiderRig } from './rider/rig';
+import { Tr } from './trophy';
 
 export const GHOST_HZ = 10;
 /** höchstens so viele Sekunden (längster Lauf mit allen Upgrades bleibt darunter) */
@@ -17,6 +18,8 @@ export interface GhostTrack {
   data: string;
   /** Platz in der heutigen Bestenliste (0 = keiner, z. B. der eigene letzte Lauf) */
   rank?: number;
+  /** Pokale des Fahrers (7.0, nur wenn der Server sie schickt und nach dem ersten Lauf) */
+  tr?: Tr;
 }
 
 /** Fahrlinie eines Laufs aufzeichnen */
@@ -83,18 +86,33 @@ export const COLORS = ['#ffd21f', '#21d4fd', '#ff2e88', '#7cff6b', '#b388ff', '#
 /** Platz 1 bis 3 in Gold, Silber, Bronze, alle anderen weiß */
 const MEDAL = ['#ffd21f', '#dfe7f1', '#f0a868'];
 
-/** Namensschild: links der Platz in der Tagesliste ("#3"), daneben der Name in der Farbe des Ghosts */
-function nameTag(text: string, color: string, rank = 0) {
+/** Pokal-Symbol (wie #i-trophy in index.html, 24 × 24) für die Namensschilder */
+const CUP = 'M6 2h12v2h4v3a5 5 0 0 1-4.6 5A6 6 0 0 1 13 15.9V19h4v3H7v-3h4v-3.1A6 6 0 0 1 6.6 12 5 5 0 0 1 2 7V4h4Zm-2 4v1a3 3 0 0 0 2 2.8V6Zm16 0h-2v3.8A3 3 0 0 0 20 7Z';
+let cupPath: Path2D | null = null;
+
+/** Pokale am Namensschild (7.0): Zahl aller Pokale, das Symbol in der Farbe der besten Stufe; 0 = keins */
+function cupCount(tr?: Tr) {
+  return tr ? tr.g + tr.s + tr.b : 0;
+}
+
+/**
+ * Namensschild: links der Platz in der Tagesliste ("#3"), dann (7.0) ein kleiner Pokal mit der Zahl der Pokale,
+ * daneben der Name in der Farbe des Ghosts
+ */
+function nameTag(text: string, color: string, rank = 0, tr?: Tr) {
   const r = rank > 0 ? `#${rank}` : '';
-  // mit Platz wird das Schild breiter (nicht der Name schmaler): der Name steht so groß da wie in 6.1.1
-  const W = r ? 352 : 256;
+  const cups = cupCount(tr);
+  const ct = cups > 999 ? '999+' : String(cups);
+  // mit Platz oder Pokalen wird das Schild breiter (nicht der Name schmaler): der Name steht so groß da wie in 6.1.1
+  const W = (r ? 352 : 256) + (cups ? 96 : 0);
   const c = document.createElement('canvas');
   c.width = W;
   c.height = 64;
   const g = c.getContext('2d')!;
   g.font = '900 27px Nunito, system-ui, sans-serif';
   const rw = r ? g.measureText(r).width + 16 : 0;
-  const lead = r ? rw + 6 : 0;
+  const cw = cups ? 30 + g.measureText(ct).width : 0;
+  const lead = (r ? rw + 6 : 0) + (cups ? cw + 10 : 0);
   g.font = '800 30px Nunito, system-ui, sans-serif';
   // sehr lange Namen werden schmaler gesetzt (wie bisher höchstens 230 px)
   const tw = Math.min(230, g.measureText(text).width);
@@ -116,6 +134,21 @@ function nameTag(text: string, color: string, rank = 0) {
     g.fillText(r, x0 + 6 + rw / 2, 33);
     g.font = '800 30px Nunito, system-ui, sans-serif';
   }
+  if (cups && tr) {
+    const cx = x0 + 12 + (r ? rw + 6 : 0);
+    cupPath ??= new Path2D(CUP);
+    g.save();
+    g.translate(cx, 19);
+    g.scale(26 / 24, 26 / 24);
+    g.fillStyle = MEDAL[tr.g ? 0 : tr.s ? 1 : 2];
+    g.fill(cupPath);
+    g.restore();
+    g.fillStyle = '#ffffff';
+    g.font = '900 27px Nunito, system-ui, sans-serif';
+    g.textAlign = 'left';
+    g.fillText(ct, cx + 30, 33);
+    g.font = '800 30px Nunito, system-ui, sans-serif';
+  }
   g.fillStyle = color;
   g.textAlign = 'left';
   g.fillText(text, x0 + 14 + lead, 33, tw);
@@ -126,6 +159,9 @@ function nameTag(text: string, color: string, rank = 0) {
   sp.renderOrder = 5;
   return sp;
 }
+
+/** 7.0: Ghosts als bunte Mitfahrer, so deckend wie in der Vorschau */
+const GHOST_OP = 0.68;
 
 class Ghost {
   rig = new RiderRig();
@@ -147,7 +183,14 @@ class Ghost {
     readonly me: boolean,
     scene: THREE.Scene,
     readonly rank = 0,
+    /** Zahl der Pokale am Namensschild (0 = keine) */
+    readonly cups = 0,
+    tr?: Tr,
   ) {
+    // 7.0: Jacke, Mütze und Board in der Farbe des Ghosts (wie die bunten Mitfahrer im Titelbild)
+    const col = new THREE.Color(color).getHex();
+    this.rig.setOutfit({ kind: 'outfit', id: '', name: '', rarity: 'common', jacket: col, pants: 0x1d2440, helmet: col, goggles: 0x1d2440, trim: 0xffffff });
+    const deck = this.rig.deck;
     // halbtransparent, ohne dunklen Umriss
     this.rig.root.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -162,9 +205,10 @@ class Ghost {
         const mat = x.clone();
         mat.transparent = true;
         mat.depthWrite = false;
-        mat.opacity = 0.5;
+        mat.opacity = GHOST_OP;
         const em = (mat as THREE.MeshToonMaterial).emissive;
-        if (em) em.set(color).multiplyScalar(0.45);
+        if (em) em.set(color).multiplyScalar(0.25);
+        if (x === deck) (mat as THREE.MeshToonMaterial).color.set(color);
         this.mats.push(mat);
         return mat;
       });
@@ -172,7 +216,7 @@ class Ghost {
       m.castShadow = false;
       m.receiveShadow = false;
     });
-    this.tag = nameTag(label, color, rank);
+    this.tag = nameTag(label, color, rank, cups ? tr : undefined);
     scene.add(this.rig.root, this.tag);
   }
 
@@ -208,7 +252,7 @@ class Ghost {
     const mode = MODES[dv.getUint16(a + 20, true)] ?? 'ride';
     this.rig.update(dt, { mode, grab: null, grabW: 0, charge: 0, lean: 0, speed: 20 });
     // direkt vor der Kamera fast unsichtbar, damit nichts die Sicht verdeckt
-    const op = 0.5 * Math.min(1, Math.max(0.15, (d - 2) / 6));
+    const op = GHOST_OP * Math.min(1, Math.max(0.15, (d - 2) / 6));
     for (const m of this.mats) m.opacity = op;
     (this.tag.material as THREE.SpriteMaterial).opacity = Math.min(1, Math.max(0, (d - 3) / 5));
     this.rig.root.visible = this.tag.visible = true;
@@ -243,12 +287,13 @@ export class GhostView {
       // Farbe wie 6.2.2: nur Ghosts, die wirklich fahren, zählen weiter (eine kaputte Linie verschiebt die Farben nicht)
       const color = tr.me ? COLORS[0] : COLORS[1 + ((ci - 1) % (COLORS.length - 1))];
       const rank = tr.me ? 0 : tr.rank ?? 0;
-      const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.rank === rank && g.src === tr.data);
+      const cups = tr.me ? 0 : cupCount(tr.tr);
+      const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.rank === rank && g.cups === cups && g.src === tr.data);
       let g: Ghost | null = null;
       if (i >= 0) g = old.splice(i, 1)[0];
       else {
         const d = decode(tr.data);
-        if (d) g = new Ghost(d, tr.data, label, color, tr.me, this.scene, rank);
+        if (d) g = new Ghost(d, tr.data, label, color, tr.me, this.scene, rank, cups, tr.tr);
       }
       if (!g) continue;
       this.list.push(g);

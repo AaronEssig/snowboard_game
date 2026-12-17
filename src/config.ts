@@ -47,8 +47,9 @@ const t = (id: string, name: string, rarity: Rarity, ...colors: number[]): Trail
 
 export const SKINS: Skin[] = [
   // Startausrüstung
-  b('b_basic', 'Plain Jane', 'common', 'solid', '#e9edf2', '#9aa7b8'),
-  o('o_basic', 'Rental Fit', 'common', 0xff7a3d, 0x2b3a67, 0xf2f4f8, 0x2a2f45, 0xffd23f),
+  // 7.0: Startbrett und Mütze wie im Titelbild (Magenta mit dunklem Zickzack-Band, gelbe Mütze); nur die Farben, Id bleibt
+  b('b_basic', 'Poster Pop', 'common', 'zigzag', '#d52fb4', '#44065b', '#ff6fd8'),
+  o('o_basic', 'Rental Fit', 'common', 0xff7a3d, 0x2b3a67, 0xffd23f, 0x2a2f45, 0xffd23f),
   t('t_basic', 'Fresh Snow', 'common', 0xffffff),
   // Common
   b('b_mint', 'Mint Condition', 'common', 'stripes', '#8ff0c8', '#ffffff', '#2a6b5a'),

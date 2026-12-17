@@ -2,6 +2,7 @@
 // Auf CrazyGames zusätzlich im Data-Modul des SDK: dort hängt er am Konto und wandert auf andere Geräte mit.
 import { STARTER } from './config';
 import type { Mission } from './progress';
+import { cleanCounts, cleanDay, cleanLog, PUB_RE } from './trophy';
 
 export interface SaveData {
   points: number;
@@ -60,6 +61,14 @@ export interface SaveData {
    * in 6.1.1 überall mit, schieben aber die Belohnungs-Straße nicht weiter (Station = Läufe minus diese).
    */
   roadIdle: number;
+  /** Tagespokale (ab 7.0), Kopie vom Server (der ist maßgeblich): Summen [Gold, Silber, Bronze] */
+  trophies: number[];
+  /** UTC-Tag des neuesten Pokals, der schon gefeiert bzw. abgeholt ist ('' = noch keiner) */
+  trophySeen: string;
+  /** Kennung (pub) des angemeldeten Kontos in der Bestenliste: so fragt ein anderes Gerät schon vor dem ersten Lauf nach den Pokalen */
+  trophyPub: string;
+  /** die letzten 30 Pokale, neueste zuerst: "YYYY-MM-DD:Stufe:Platz" */
+  trophyLog: string[];
 }
 
 // Web-Fassung (Artefakt) kann per .env.production einen eigenen Spielstand bekommen; CrazyGames bleibt bei v1
@@ -249,6 +258,9 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
     else if (foreign && !(fromHere || old)) best = cloud;
     else best = ahead(cloud, local) > 0 ? cloud : local;
   } else best = local ?? cloud ?? parseSave(null);
+  // 7.0: Pokale, die der andere Stand derselben Herkunft schon kennt, gehen nicht verloren (die Entscheidung oben bleibt)
+  const other = best === cloud ? local : best === local ? cloud : null;
+  if (other && other !== best && !stranger(best, other)) mergeTrophies(best, other);
   // ... und solange das so ist, kommt der eigene Stand des Kontos nicht in einen Speicher, in dem nichts oder ein Stand
   // anderer Herkunft liegt: er landete sonst im Speicher des Gastes. Das Hochladen holt der nächste Abgleich nach.
   if (same && own && best === own && (!cloud || stranger(own, cloud))) remote = null;
@@ -259,6 +271,22 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
   return best === cur ? null : best;
+}
+
+/**
+ * Pokal-Felder des unterlegenen Stands in den gewählten übernehmen: "gesehen" und Summen als Maximum, Liste je Tag
+ * vereinigt (bei gleichem Tag gilt der gewählte Stand), Kennung nur, wenn der gewählte keine hat. Sonst nichts.
+ * Nur bei gleicher Herkunft (sid): ein fremder Stand kann einem anderen Spieler gehören, dann gilt allein der Server (/me).
+ */
+function mergeTrophies(to: SaveData, from: SaveData) {
+  const n = [0, 1, 2].map((i) => Math.max(to.trophies[i] || 0, from.trophies[i] || 0));
+  if (n.some((v, i) => v !== to.trophies[i])) to.trophies = n;
+  if (from.trophySeen > to.trophySeen) to.trophySeen = from.trophySeen;
+  if (!to.trophyPub && from.trophyPub) to.trophyPub = from.trophyPub;
+  if (from.trophyLog.length) {
+    const log = cleanLog([...to.trophyLog, ...from.trophyLog]);
+    if (log.join() !== to.trophyLog.join()) to.trophyLog = log;
+  }
 }
 
 const peek = (store: CloudStore) => {
@@ -323,6 +351,10 @@ export const DEFAULT_SAVE: SaveData = {
   sid: '',
   lvlPaid: -1,
   roadIdle: 0,
+  trophies: [0, 0, 0],
+  trophySeen: '',
+  trophyPub: '',
+  trophyLog: [],
 };
 
 const newSid = () => Math.random().toString(36).slice(2, 12);
@@ -376,6 +408,11 @@ export function parseSave(raw: string | null): SaveData {
       if (!(d.scoreVer === 0 && out.firstDay >= V3_SINCE)) out.bestRun = 0;
       out.scoreVer = SCORE_VER;
     }
+    // Pokal-Felder (7.0): der Typ-Abgleich oben prüft den Inhalt von Listen nicht
+    out.trophies = cleanCounts(out.trophies);
+    out.trophySeen = cleanDay(out.trophySeen);
+    if (!PUB_RE.test(out.trophyPub)) out.trophyPub = '';
+    out.trophyLog = cleanLog(out.trophyLog);
     return out;
   } catch {
     return out;

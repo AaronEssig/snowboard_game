@@ -103,6 +103,17 @@ export function drawBoard(ctx: CanvasRenderingContext2D, b: BoardSkin, W: number
       }
       break;
     case 'zigzag':
+      // mit drei Farben (Startbrett ab 7.0): ein breites dunkles Zickzack-Band längs über das Board, darin ein helles
+      if (b.colors.length >= 3) {
+        for (const [col, lw] of [[c1, W * 0.36], [c2, W * 0.09]] as [string, number][]) {
+          ctx.strokeStyle = col;
+          ctx.lineWidth = lw;
+          ctx.beginPath();
+          for (let y = -W * 0.3, i = 0; y <= H + W * 0.3; y += W * 0.32, i++) ctx.lineTo(i % 2 ? W * 0.7 : W * 0.3, y);
+          ctx.stroke();
+        }
+        break;
+      }
       ctx.strokeStyle = c1;
       ctx.lineWidth = W * 0.12;
       for (let k = 0; k < 3; k++) {

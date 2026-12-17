@@ -4,6 +4,7 @@ import '@fontsource/nunito/latin-800.css';
 import '@fontsource/nunito/latin-900.css';
 import './style.css';
 import { Game } from './game';
+import { sendEvent } from './funnel';
 
 /** Start gescheitert: statt ewig "Loading…" sagen, woran es liegt */
 function fail(label: string, text: string) {
@@ -26,13 +27,29 @@ try {
   throw e;
 }
 let last = performance.now();
+/** schon ein Fehler in einem Bild gemeldet (einmal je Sitzung) */
+let broke = false;
 function loop(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   // __manualFrames: Bilder werden von außen einzeln weitergeschaltet (Tests, Video)
-  if (!(window as unknown as { __manualFrames?: boolean }).__manualFrames) game.frame(dt);
+  // 7.0: Ein Fehler in einem Bild hält das Spiel nicht mehr an. Einmal in die Konsole und einmal "err" an die Statistik
+  // (nur der Name, kein Text und kein Stack), dann geht es mit dem nächsten Bild weiter.
+  if (!(window as unknown as { __manualFrames?: boolean }).__manualFrames) {
+    try {
+      game.frame(dt);
+    } catch (e) {
+      if (!broke) {
+        broke = true;
+        console.error(e);
+        sendEvent('err');
+      }
+    }
+  }
   requestAnimationFrame(loop);
 }
+// Grafik verloren (Treiber, zu viele Tabs): die Fahrt anhalten, nach der Rückkehr wartet die Pause-Karte
+game.renderer.domElement.addEventListener('webglcontextlost', () => game.contextLost());
 requestAnimationFrame(loop);
 game.boot().catch((e) => {
   console.error(e);

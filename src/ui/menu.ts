@@ -4,6 +4,7 @@ import { SaveData } from '../save';
 
 import { skinThumb } from '../rider/boardart';
 import { levelOf, levelReward, rewardText, missionText, missionReward, missionProgress, RUN_PRICES, RUN_STEP, RUN_SECS, MISSION_XP } from '../progress';
+import { TrophyEntry, TIER_NAME, dayLabel } from '../trophy';
 
 const $ = (id: string) => document.getElementById(id)!;
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -143,7 +144,19 @@ export interface MenuHooks {
   changed(): void;
 }
 
-type PanelKind = 'boards' | 'crates' | 'locker' | 'missions';
+type PanelKind = 'boards' | 'crates' | 'locker' | 'missions' | 'trophies';
+
+/** Inhalt des Pokal-Regals (7.0) */
+export interface ShelfInfo {
+  /** Gold, Silber, Bronze */
+  counts: number[];
+  /** zuletzt gewonnene Pokale, neueste zuerst */
+  list: TrophyEntry[];
+  /** Pokal-Serie in Tagen (bis gestern) */
+  streak: number;
+  /** letzter Platz mit Bronze heute */
+  bRank: number;
+}
 
 export class Menu {
   root = $('menu');
@@ -178,6 +191,13 @@ export class Menu {
       })
     );
     $('freeCrateBtn').addEventListener('click', () => h.onFreeCrate());
+    // Pokal-Zähler oben: öffnet das Pokal-Regal (das Spiel hängt es an onTrophies)
+    $('menuTro').addEventListener('click', () => {
+      h.click();
+      this.returnFocus = $('menuTro');
+      this.open('trophies');
+      this.onTrophies?.();
+    });
     $('panelClose').addEventListener('click', () => {
       h.click();
       this.close();
@@ -221,6 +241,12 @@ export class Menu {
   onShow: () => void = () => {};
   /** Menü ist frei (kein Fenster offen): Tagesbonus und Geschenke dürfen kommen */
   onIdle: () => void = () => {};
+  /** Pokal-Regal geöffnet (7.0): das Spiel lädt die eigenen Pokale nach */
+  onTrophies?: () => void;
+  /** Inhalt des Pokal-Regals (vom Spiel) */
+  trophyInfo?: () => ShelfInfo;
+  /** Der Server kennt Pokale (das Spiel schaltet es ein): sonst kein Zähler, wie 6.2.3 */
+  troOn = false;
   private idleSoon() {
     setTimeout(() => {
       if (!this.root.classList.contains('hidden') && !this.busy) this.onIdle();
@@ -245,6 +271,23 @@ export class Menu {
     $('menuPts').textContent = short(s.points);
     $('menuBest').textContent = short(s.bestRun);
     $('menuBestWrap').classList.toggle('hidden', s.bestRun <= 0);
+    // Pokal-Zähler (7.0): erst nach dem ersten Lauf und nur, wenn es Pokale gibt; Stufen ohne Pokal fehlen
+    const tro = $('menuTro');
+    const tc = s.runs > 0 && this.troOn ? s.trophies : [0, 0, 0];
+    const n = tc[0] + tc[1] + tc[2];
+    if (n > 0 || !tro.classList.contains('hidden')) {
+      tro.classList.toggle('hidden', n <= 0);
+      tro.querySelectorAll<HTMLElement>('.tc').forEach((el, i) => {
+        el.hidden = !(tc[i] > 0);
+        el.querySelector('b')!.textContent = short(tc[i]);
+      });
+      // schmale Handys hochkant: nur die Summe mit der Farbe der besten Stufe (CSS blendet um)
+      const tt = tro.querySelector<HTMLElement>('.tt')!;
+      tt.className = 'tt ' + (tc[0] ? 'g' : tc[1] ? 's' : 'b');
+      tt.querySelector('b')!.textContent = short(n);
+      tro.title = `Trophies: ${tc[0]} gold, ${tc[1]} silver, ${tc[2]} bronze`;
+      tro.setAttribute('aria-label', tro.title);
+    }
     $('panelPts').textContent = fmt(s.points);
     const lv = levelOf(s.xp);
     $('menuLvl').textContent = String(lv.level);
@@ -298,10 +341,12 @@ export class Menu {
     $('panelPts').textContent = fmt(s.points);
     this.body.innerHTML = '';
     this.tabs.innerHTML = '';
+    this.tabs.classList.remove('has-tro');
     if (this.current === 'boards') this.renderBoards(s);
     else if (this.current === 'crates') this.renderCrates(s);
     else if (this.current === 'locker') this.renderLocker(s);
     else if (this.current === 'missions') this.renderMissions(s);
+    else if (this.current === 'trophies') this.renderTrophies(s);
   }
 
   private renderBoards(s: SaveData) {
@@ -448,22 +493,94 @@ export class Menu {
     this.body.appendChild(note);
   }
 
-  private renderLocker(s: SaveData) {
-    this.title.textContent = 'Locker';
+  /** Reiter des Lockers; ab 7.0 (Server mit Pokalen, nach dem ersten Lauf) dazu das Pokal-Regal als letzter Reiter */
+  private lockerTabs(s: SaveData) {
     const kinds: [Skin['kind'], string][] = [['board', 'Boards'], ['outfit', 'Outfits'], ['trail', 'Trails']];
     for (const [k, label] of kinds) {
       const all = SKINS.filter((x) => x.kind === k);
       const own = all.filter((x) => s.owned.includes(x.id)).length;
       const t = document.createElement('button');
-      t.className = 'tab' + (k === this.lockerTab ? ' on' : '');
+      t.className = 'tab' + (this.current === 'locker' && k === this.lockerTab ? ' on' : '');
       t.innerHTML = `${label}<small>${own}/${all.length}</small>`;
       t.onclick = () => {
         this.h.click();
         this.lockerTab = k;
+        this.current = 'locker';
         this.render();
       };
       this.tabs.appendChild(t);
     }
+    const tro = s.runs > 0 && this.troOn;
+    this.tabs.classList.toggle('has-tro', tro);
+    if (!tro) return;
+    const t = document.createElement('button');
+    t.className = 'tab t-tro' + (this.current === 'trophies' ? ' on' : '');
+    t.innerHTML = '<svg aria-hidden="true"><use href="#i-trophy"/></svg>';
+    t.setAttribute('aria-label', 'Trophies');
+    t.title = 'Trophies';
+    t.onclick = () => {
+      if (this.current === 'trophies') return;
+      this.h.click();
+      this.current = 'trophies';
+      this.render();
+      this.onTrophies?.();
+    };
+    this.tabs.appendChild(t);
+  }
+
+  /** Pokal-Regal (7.0): Zähler je Stufe als große Pokale, Serie, die letzten Pokale, die Regel dazu */
+  private renderTrophies(s: SaveData) {
+    this.title.textContent = 'Trophies';
+    this.lockerTabs(s);
+    const info = this.trophyInfo?.() ?? { counts: s.trophies, list: [], streak: 0, bRank: 25 };
+    const cups = document.createElement('div');
+    cups.className = 'ts-cups';
+    ['Gold', 'Silver', 'Bronze'].forEach((name, i) => {
+      const n = info.counts[i] || 0;
+      const d = document.createElement('div');
+      d.className = `ts-cup ${'gsb'[i]}${n ? '' : ' zero'}`;
+      d.innerHTML = `<svg aria-hidden="true"><use href="#i-trophy"/></svg><b>${short(n)}</b><span>${name}</span>`;
+      d.setAttribute('aria-label', `${fmt(n)} ${name}`);
+      cups.appendChild(d);
+    });
+    this.body.appendChild(cups);
+    const total = info.counts[0] + info.counts[1] + info.counts[2];
+    if (info.streak >= 1 && (total > 0 || info.list.length > 0)) {
+      const p = document.createElement('p');
+      p.className = 'ts-streak';
+      p.innerHTML = `Trophy streak: <b>${fmt(info.streak)} ${info.streak > 1 ? 'days' : 'day'}</b>. Make today's top ${info.bRank} to keep it going!`;
+      this.body.appendChild(p);
+    }
+    if (!total && !info.list.length) {
+      const p = document.createElement('p');
+      p.className = 'ts-empty';
+      p.textContent = `No trophies yet. Finish in today's top ${info.bRank} to win one!`;
+      this.body.appendChild(p);
+    }
+    if (info.list.length) {
+      const h = document.createElement('h3');
+      h.className = 'ts-head';
+      h.textContent = 'Latest trophies';
+      this.body.appendChild(h);
+      const ul = document.createElement('ul');
+      ul.className = 'ts-list';
+      for (const e of info.list) {
+        const li = document.createElement('li');
+        li.className = 'gsb'[e.tier - 1];
+        li.innerHTML = `<span>${dayLabel(e.day)}</span><em>${TIER_NAME[e.tier]}</em><b>#${fmt(e.rank)}</b><small>${e.score ? fmt(e.score) : ''}</small>`;
+        ul.appendChild(li);
+      }
+      this.body.appendChild(ul);
+    }
+    const note = document.createElement('p');
+    note.className = 'panel-note';
+    note.textContent = `Daily top list closes at 00:00 UTC: #1-3 Gold, #4-10 Silver, #11-${info.bRank} Bronze. Collect your reward the next day: a Pro Crate for Gold, a Powder Crate for Silver, 2,000 flakes for Bronze.`;
+    this.body.appendChild(note);
+  }
+
+  private renderLocker(s: SaveData) {
+    this.title.textContent = 'Locker';
+    this.lockerTabs(s);
     const eq = { board: s.eqBoard, outfit: s.eqOutfit, trail: s.eqTrail }[this.lockerTab];
     const grid = document.createElement('div');
     grid.className = 'locker';

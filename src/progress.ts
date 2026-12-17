@@ -144,6 +144,14 @@ export const DAILY: Reward[] = [
   crate('c_pro'),
 ];
 
+/**
+ * Tagespokal (7.0), abzuholen beim nächsten Besuch: Gold eine Pro-Kiste, Silber eine Basic-Kiste, Bronze 2.000 Flocken
+ * (so viel wie der Bonus für 5 Läufe am Tag). Nur Aussehen und wenige Flocken, ohne Video.
+ */
+export function trophyReward(tier: number): Reward {
+  return tier === 1 ? crate('c_pro') : tier === 2 ? crate('c_basic') : { kind: 'points', n: 2000 };
+}
+
 /** lokales Datum als JJJJ-MM-TT */
 export function localDay(t = Date.now()) {
   const d = new Date(t);

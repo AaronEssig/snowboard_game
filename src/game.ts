@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPLICATE_REFUND, STARTER, skinById, BoardSkin, OutfitSkin, TrailSkin } from './config';
 import { Course, HALF_W } from './world/course';
-import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
+import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus, trophyReward } from './progress';
 import { DailyBox } from './ui/daily';
+import { TrophyBox } from './ui/trophybox';
 import { RunGoals, Goal, goalTier } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
@@ -22,7 +23,8 @@ import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
 import { Funnel } from './funnel';
-import { Leaderboard, LbView, dayKey } from './leaderboard';
+import { Leaderboard, LbView, MeInfo, dayKey } from './leaderboard';
+import { bestOf, claimable, cleanLog, fmtLeft, logEntry, menuLine, parseLog, prevDay, rankLines, resetLeft, Tier, tierOf, TrophyEntry, unseen, utcYesterday } from './trophy';
 import { GhostRecorder, GhostView, GhostTrack } from './ghosts';
 import { LbPanel } from './ui/lbpanel';
 
@@ -53,6 +55,10 @@ const AUTO_AGAIN = 6;
 const AUTH_WAIT = 12_000;
 /** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
 const END_TAP_WAIT = 0.45;
+/** so lange nach dem Erscheinen der Ergebnis-Karte halten Fahrtasten das automatische "Ride again" nicht an (Sekunden) */
+const END_KEY_WAIT = 1;
+/** Fahrtasten (wie in input.ts): wer sie beim Zieleinlauf noch hält oder gleich nachdrückt, will nicht anhalten */
+const RIDE_KEYS = new Set(['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'q', 'w', 's', 'z']);
 /** Abfahrten pro Tag für den Tages-Bonus */
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
@@ -145,12 +151,23 @@ export class Game {
   private xpAtStart = 0;
   private runMissions: Mission[] = [];
   private daily = new DailyBox();
+  /** 7.0: Pokal-Moment am Folgetag */
+  private tro = new TrophyBox();
+  /** die Fanfare kam beim Zeigen noch nicht durch (Ton vor der ersten Geste gesperrt): dann beim Abholen */
+  private troLate = false;
+  /** 7.0: beste Pokal-Zone heute in dieser Sitzung (für den kurzen Klang auf der Ergebnis-Karte), je UTC-Tag */
+  private zoneDay = '';
+  private zoneTop: Tier = 0;
+  /** der Klang kam in diesem Lauf schon */
+  private zoneRung = false;
   /** CrazyGames-Name des Spielers (null = Gast) */
   private user: string | null = null;
   /** An- oder Abmeldung mitten im Spiel (Zeitpunkt): der Spielstand muss neu abgeglichen werden */
   private auth: number | null = null;
   /** die Plattform wird gerade gefragt, wer spielt */
   private asking = false;
+  /** Pokal-Teile im Menü sind gerade eingeblendet (Status, Reiter); nur dann muss beim Wechsel etwas weg */
+  private troUi = false;
 
   constructor() {
     this.save = load();
@@ -220,11 +237,19 @@ export class Game {
     this.dayTick();
     setInterval(() => this.dayTick(), 15000);
     this.menu.onShow = () => {
+      // 7.0: Pokal-Stand (nur nach dem ersten Lauf); schaltet vorher den Reiter der Bestenliste passend
+      this.trophyMenu(true);
       this.lbPanel.refresh();
       this.audio.setMusic('menu');
     };
+    // Kennung des Kontos aus dem Spielstand: so kennt ein anderes Gerät die Pokale schon vor seinem ersten Lauf
+    this.lb.setSavedPub(() => this.save.trophyPub);
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
+    this.tro.onCollect = (shelf) => this.claimTrophies(shelf);
+    // Pokal-Regal (7.0): Zähler oben, Reiter im Locker, Link im Pokal-Moment. Beim Öffnen die eigenen Pokale nachladen
+    this.menu.onTrophies = () => this.trophyMenu(true);
+    this.menu.trophyInfo = () => this.shelfInfo();
 
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
@@ -312,7 +337,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
       if (this.endShown) this.endKey(e);
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.tro.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
@@ -369,7 +394,7 @@ export class Game {
    */
   private adLock(on: boolean) {
     document.body.classList.toggle('ad-wait', on);
-    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily', 'pause']) $(id).inert = on;
+    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily', 'trophy', 'pause']) $(id).inert = on;
     this.syncBanners();
     if (on) {
       if (!this.fading) this.setPaused(true);
@@ -479,7 +504,9 @@ export class Game {
     if (this.save.ghostsOff) return;
     const others = DEMO_GHOSTS ? await demoGhosts() : await this.lb.ghosts(key);
     if (key !== this.courseKey || !others.length || this.save.ghostsOff) return;
-    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false }))]);
+    // Pokale am Namensschild (7.0) erst nach dem ersten Lauf: Lauf 1 bleibt wie 6.2.3
+    const tro = this.save.runs > 0;
+    this.ghosts.set([...tracks, ...others.map((o) => ({ ...o, me: false, ...(tro ? {} : { tr: undefined }) }))]);
     this.hud.setGhostDots(this.ghosts.dots);
   }
 
@@ -572,7 +599,7 @@ export class Game {
   }
 
   private relinkIdle() {
-    if (this.state === 'menu' && this.ready && !this.fading && !this.menu.busy && !this.daily.open && !this.ads.adBusy) this.relink();
+    if (this.state === 'menu' && this.ready && !this.fading && !this.menu.busy && !this.daily.open && !this.tro.open && !this.ads.adBusy) this.relink();
   }
 
   /**
@@ -597,6 +624,8 @@ export class Game {
     else this.loadGhosts();
     this.applyLoadout();
     this.menu.refresh();
+    // anderer Spielstand im Menü: Pokal-Stand passend dazu (ohne Lauf: ausblenden)
+    if (this.ready && this.state === 'menu') this.trophyMenu(false);
   }
 
   /** Erststart: schon in der Fahr-Ansicht am Start, eingefroren, bis getippt oder eine Taste gedrückt wird. */
@@ -841,12 +870,166 @@ export class Game {
   private dayTick() {
     const now = Date.now();
     if (!DEMO_GHOSTS && this.state === 'menu' && this.courseKey && !this.courseKey.startsWith(dayKey(now))) this.rebuildCourse();
-    const d = new Date(now);
-    const left = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - now;
-    const m = Math.max(1, Math.ceil(left / 60000));
-    const t = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
-    $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
+    this.dayLabel(now);
+    // Status über "Play" nur aus dem Zwischenspeicher nachziehen (Restzeit, neuer Tag), keine eigene Abfrage
+    if (this.state === 'menu' && this.save.runs > 0) this.menuStatus(this.lb.peek('day'));
     this.relinkIdle();
+  }
+
+  /** Zeile über "Play": Restzeit bis zur neuen Strecke (00:00 UTC); mit Pokalen (neuer Server, nach dem ersten Lauf) auch für sie */
+  private dayLabel(now = Date.now()) {
+    const t = fmtLeft(resetLeft(now));
+    const tro = this.save.runs > 0 && this.lb.trophies;
+    $('menuDay').innerHTML = tro ? `New map &amp; trophies in <b>${t}</b>` : `New map in: <b>${t}</b>`;
+    $('menuDay').classList.toggle('tro', tro);
+    if (tro && this.state === 'menu' && !$('menu').classList.contains('hidden')) this.funnel?.hit('tmr_shown');
+  }
+
+  /**
+   * Pokal-Stand im Menü: Status über "Play", Zähler oben (menu.refresh), Reiter "Trophies" der Bestenliste.
+   * Nie vor dem ersten beendeten Lauf (auch nicht über Pause → Menu in Lauf 1): dann bleibt alles wie 6.2.3.
+   * load: Tagesliste (Zwischenspeicher 45 s) und eigene Pokale (5 min) laden; der alte Server antwortet auf /me mit 404,
+   * danach fragt diese Sitzung nicht mehr.
+   */
+  private trophyMenu(load: boolean) {
+    if (this.save.runs === 0 || this.state !== 'menu') {
+      if (this.troUi) {
+        this.troUi = false;
+        this.troSwitch(false);
+        this.menuStatus(null);
+        this.dayLabel();
+      }
+      return;
+    }
+    this.troUi = true;
+    this.troSwitch(this.lb.trophies);
+    this.menuStatus(this.lb.peek('day'));
+    if (!load || !this.lb.trophyAsk) return;
+    void Promise.all([this.lb.view('day'), this.lb.me()]).then(([v, me]) => {
+      if (this.state !== 'menu' || this.save.runs === 0) return;
+      if (me) this.takeMe(me);
+      this.troSwitch(this.lb.trophies);
+      this.menuStatus(v);
+      this.dayLabel();
+      // ein noch nicht abgeholter Pokal: den Moment zeigen, sobald das Menü frei ist (/me kam nach dem ersten Blick)
+      if (me && unseen(me.list, this.save.trophySeen).length) this.menuIdle();
+    });
+  }
+
+  /** Pokal-Teile in Menü und Bestenliste ein- oder ausschalten (Zähler oben, Reiter, Zahlen neben den Namen) */
+  private troSwitch(on: boolean) {
+    this.lbPanel.setTrophies(on);
+    if (this.menu.troOn !== on) {
+      this.menu.troOn = on;
+      this.menu.refresh();
+    }
+  }
+
+  /** Status-Zeile über "Play" aus der heutigen Liste (ohne Grenzen, also alter Server oder offline: keine Zeile) */
+  private menuStatus(v: LbView | null) {
+    const el = $('menuNext');
+    const cuts = v?.online && this.save.runs > 0 && this.state === 'menu' ? v.cuts : undefined;
+    if (!v || !cuts) {
+      if (!el.classList.contains('hidden')) {
+        el.classList.add('hidden');
+        el.textContent = '';
+      }
+      return;
+    }
+    const idx = v.rows.findIndex((r) => r.me);
+    el.innerHTML = menuLine(idx >= 0 ? idx + 1 : v.me?.rank ?? 0, cuts);
+    el.classList.remove('hidden');
+    this.lbPanel.bRank = cuts.bRank;
+    this.funnel?.hit('trophy_shown');
+  }
+
+  /** Pokale vom Server in den Spielstand übernehmen; gespeichert wird nur, wenn sich etwas ändert */
+  private takeMe(me: MeInfo) {
+    if (this.save.runs === 0 || !this.mergeMe(me)) return;
+    this.persist();
+    this.menu.refresh();
+  }
+
+  /** Zähler und Verlauf vom Server in den Spielstand (ohne Speichern); true, wenn sich etwas geändert hat */
+  private mergeMe(me: MeInfo) {
+    const s = this.save;
+    // nie weniger als gespeichert (Pokale einer früheren Kennung, z. B. vor der Anmeldung): je Stufe das Höhere,
+    // Verlauf vereint (bei gleichem Tag zählt der Eintrag des Servers)
+    const counts = [Math.max(me.tr.g, s.trophies[0]), Math.max(me.tr.s, s.trophies[1]), Math.max(me.tr.b, s.trophies[2])];
+    const log = cleanLog([...me.list.map(logEntry), ...s.trophyLog]);
+    if (counts.join() === s.trophies.join() && log.join() === s.trophyLog.join()) return false;
+    s.trophies = counts;
+    s.trophyLog = log;
+    return true;
+  }
+
+  /**
+   * 7.0: Pokal-Moment am Folgetag. Nur im Menü eines wiederkehrenden Spielers (nach dem ersten Lauf), nur mit den schon
+   * geladenen eigenen Pokalen (keine eigene Anfrage) und nicht, solange nach einer Anmeldung der Spielstand des Kontos
+   * noch aussteht (sonst gäbe es dieselbe Belohnung auf zwei Geräten). Gezeigt wird der beste noch nicht abgeholte Pokal.
+   */
+  private trophyMoment() {
+    if (this.save.runs === 0 || !this.lb.trophies || this.ads.adBusy || this.auth !== null || this.asking) return false;
+    const me = this.lb.meNow;
+    const list = me ? claimable(me.list, this.save.trophySeen) : [];
+    const best = bestOf(list);
+    if (!me || !best) return false;
+    const yday = me.day ? prevDay(me.day) : utcYesterday(Date.now());
+    this.tro.show({ best, more: list.length - 1, yesterday: best.day === yday, streak: me.streak, rewards: list.map((e) => trophyReward(e.tier)) });
+    this.funnel?.hit('trophy_won');
+    this.troLate = !this.audio.trophy();
+    this.log({ ev: 'trophyMoment', day: best.day, tier: best.tier, n: list.length });
+    this.syncBanners();
+    return true;
+  }
+
+  /**
+   * Pokale abholen: jeder noch nicht abgeholte Pokal gibt seine Belohnung genau einmal (trophySeen = neuester Tag),
+   * dann gleich speichern. shelf: danach das Pokal-Regal zeigen.
+   */
+  private claimTrophies(shelf: boolean) {
+    const me = this.lb.meNow;
+    const list = me && this.save.runs > 0 ? claimable(me.list, this.save.trophySeen) : [];
+    let crates = 0;
+    for (const e of list) {
+      const r = trophyReward(e.tier);
+      this.grant(r);
+      if (r.kind === 'crate') crates++;
+    }
+    if (list.length) this.save.trophySeen = list[0].day;
+    if (me) this.mergeMe(me);
+    this.persist();
+    if (list.length) this.funnel?.hit('trophy_claimed_next_day');
+    if (!this.troLate || !this.audio.trophy(true)) this.audio.buy();
+    this.troLate = false;
+    this.log({ ev: 'trophyClaim', n: list.length, seen: this.save.trophySeen });
+    this.tro.hide();
+    this.menu.refresh();
+    this.syncBanners();
+    if (crates) this.notice(crates > 1 ? `${crates} crates added: open them in Crates` : 'Crate added: open it in Crates');
+    if (shelf) this.menu.open('trophies');
+    else setTimeout(() => this.menuIdle(), 250);
+  }
+
+  /** Daten für das Pokal-Regal: Zähler, Verlauf (vom Server mit Punkten, sonst aus dem Spielstand), Serie, Bronze-Grenze */
+  private shelfInfo() {
+    const me = this.save.runs > 0 ? this.lb.meNow : null;
+    const byDay = new Map<string, TrophyEntry>();
+    for (const x of this.save.trophyLog) {
+      const e = parseLog(x);
+      if (e) byDay.set(e.day, e);
+    }
+    for (const e of me?.list ?? []) byDay.set(e.day, e);
+    const list = [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)).slice(0, 30);
+    return { counts: this.save.trophies.slice(0, 3), list, streak: me?.streak ?? 0, bRank: this.lb.peek('day')?.cuts?.bRank ?? 25 };
+  }
+
+  /** eigene Pokal-Zone in einer Tagesliste (0 = keine oder unbekannt) */
+  private zoneOf(v: LbView | null): Tier {
+    if (!v?.online || !v.cuts) return 0;
+    const idx = v.rows.findIndex((x) => x.me);
+    const rank = idx >= 0 ? idx + 1 : v.me?.rank ?? 0;
+    return rank ? tierOf(rank, v.cuts) : 0;
   }
 
   private rebuildCourse() {
@@ -916,7 +1099,9 @@ export class Game {
 
   /** Menü ist frei: erst Tagesbonus, dann wartende Geschenk-Kisten */
   private menuIdle() {
-    if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open) return;
+    if (this.state !== 'menu' || this.fading || !this.ready || this.menu.busy || this.daily.open || this.tro.open) return;
+    // 7.0: erst ein gewonnener Pokal (nach dem ersten Lauf), der Tagesbonus kommt nach dem Abholen
+    if (this.trophyMoment()) return;
     const d = dailyState(this.save);
     // 5.5: Tagesbonus erst ab dem zweiten Spieltag (am ersten Tag nur fahren)
     if (d.ready && this.rodeOn === d.today && this.save.firstDay !== d.today) {
@@ -1818,7 +2003,20 @@ export class Game {
     else this.goalLine(`Next run: beat <b>${fmt(goal)}</b>${goldNext ? ' · <b class="gold">Golden run</b>' : ''}`);
     const ghost = this.ghostRec.encode();
     if (ghost) saveOwnGhost(this.courseKey, total, ghost);
+    // 7.0: Zone vor diesem Lauf merken (aus der zuletzt geladenen Tagesliste, ohne Anfrage): zeigt die Karte gleich eine
+    // bessere, gibt es einen kurzen Klang
+    const zday = dayKey(Date.now());
+    if (this.zoneDay !== zday) {
+      this.zoneDay = zday;
+      this.zoneTop = 0;
+    }
+    const z0 = this.zoneOf(this.lb.peek('day'));
+    if (z0 && (!this.zoneTop || z0 < this.zoneTop)) this.zoneTop = z0;
+    this.zoneRung = false;
     this.lb.submit(total, r.t, { course: this.courseKey, ghost }).then(async () => {
+      // 7.0: Kennung des Kontos für andere Geräte merken (kommt mit dem nächsten Speichern in den Spielstand des Kontos)
+      const acct = this.lb.accountPub;
+      if (acct && this.user && this.auth === null && this.save.trophyPub !== acct) this.save.trophyPub = acct;
       this.lbPanel.refresh();
       const v = await this.lb.view('day');
       if (!this.endShown || !v.online) return;
@@ -1874,7 +2072,11 @@ export class Game {
       if (this.state === 'ride' && !this.fading) this.rideAgain();
       return;
     }
-    if (k !== 'Enter' && k !== ' ') this.stopAuto();
+    if (k === 'Enter' || k === ' ') return;
+    // 7.0 (S3): eine gehaltene Taste (Wiederholung) und Fahrtasten in der ersten Sekunde nach dem Aufklappen halten den
+    // Countdown nicht an: das sind Finger, die vom Zieleinlauf noch auf den Tasten liegen. Jede andere Taste wie bisher.
+    if (e.repeat || (performance.now() - this.endAt < END_KEY_WAIT * 1000 && RIDE_KEYS.has(k.toLowerCase()))) return;
+    this.stopAuto();
   }
 
   private streakLine(html: string) {
@@ -1892,7 +2094,7 @@ export class Game {
 
   /** läuft gerade eine Werbung oder ein anderes Fenster über dem Endbildschirm? */
   private adOpen() {
-    return this.paused || this.ads.adBusy || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
+    return this.paused || this.ads.adBusy || ['crate', 'panel', 'daily', 'trophy'].some((id) => !$(id).classList.contains('hidden'));
   }
 
   private goalLine(html: string) {
@@ -1909,6 +2111,28 @@ export class Game {
     const rank = idx >= 0 ? idx + 1 : v.me?.rank ?? 0;
     const mine = idx >= 0 ? v.rows[idx].score : v.me?.score ?? 0;
     if (!rank) return el.classList.add('hidden');
+    // 7.0: mit Pokal-Grenzen (neuer Server) Zone, nächste Grenze und Restzeit, in denselben zwei Zeilen der Pille
+    if (v.cuts && this.save.runs > 0) {
+      const l = rankLines(rank, mine, v.cuts, resetLeft(Date.now()));
+      el.innerHTML = `<span class="rk-pos"><small>#</small>${rank}</span><span class="rk-txt"><em>${l.em}</em><span>${l.sub}</span></span>`;
+      el.classList.toggle('first', rank === 1);
+      el.classList.add('tro');
+      el.dataset.tier = String(l.tier);
+      el.classList.remove('hidden');
+      this.lbPanel.bRank = v.cuts.bRank;
+      // neue, bessere Zone als vor dem Lauf: kurzer, leiser Klang, einmal je Lauf
+      if (l.tier && (!this.zoneTop || l.tier < this.zoneTop)) {
+        if (!this.zoneRung && this.zoneDay === dayKey(Date.now())) this.audio.zone();
+        this.zoneRung = true;
+        this.zoneTop = l.tier;
+      }
+      this.funnel?.hit('trophy_shown');
+      return;
+    }
+    if (el.classList.contains('tro')) {
+      el.classList.remove('tro');
+      delete el.dataset.tier;
+    }
     let sub: string;
     if (rank === 1) sub = v.rows.length > 1 ? `<b>${fmt(mine - v.rows[1].score)}</b> ahead of #2` : 'Top of the hill!';
     else if (rank <= 10) sub = `<b>${fmt(v.rows[rank - 2].score - mine + 1)}</b> to pass #${rank - 1}`;
@@ -2027,6 +2251,11 @@ export class Game {
     cam.updateProjectionMatrix();
     const s = this.renderer.getDrawingBufferSize(new THREE.Vector2());
     this.blur.setSize(s.x, s.y);
+  }
+
+  /** Grafik verloren (main.ts): eine laufende Fahrt anhalten, die Pause-Karte wartet */
+  contextLost() {
+    if (this.state === 'ride' && !this.fading) this.setPaused(true);
   }
 
   private expose() {

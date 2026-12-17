@@ -178,16 +178,18 @@ kbd {
 #menu > .m-fx, #menu > .m-band, #menu > .m-main, #menu > .m-top { pointer-events: none; }
 .m-main > *, .m-top > * { pointer-events: auto; }
 
-/* Szene im Menü: kräftiger Farbfilter, Sonne mit Strahlen, Schneefall, Glitzer */
-body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
+/* Szene im Menü: Farbfilter, Sonne mit Strahlen, Schneefall, Glitzer. 7.0: blauer Himmel wie im Titelbild, Filter
+   schwächer, auf Handys und Tablets gar keiner (die Welt-Paletten sind bunt genug, und das spart Rechenzeit) */
+body:not(.riding) #app canvas { filter: saturate(1.15); }
+body.touch:not(.riding) #app canvas { filter: none; }
 .m-fx { position: absolute; inset: 0; }
 .fx-grade {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 70% 60% at 100% 100%, rgba(255, 60, 150, 0.3), rgba(255, 60, 150, 0) 70%),
-    linear-gradient(180deg, rgba(70, 40, 210, 0.55) 0%, rgba(120, 90, 255, 0.28) 30%, rgba(255, 160, 210, 0) 58%),
-    linear-gradient(0deg, rgba(120, 80, 255, 0.22) 0%, rgba(120, 80, 255, 0) 35%);
+    radial-gradient(ellipse 70% 60% at 100% 100%, rgba(255, 60, 150, 0.15), rgba(255, 60, 150, 0) 70%),
+    linear-gradient(180deg, rgba(20, 110, 240, 0.32) 0%, rgba(60, 150, 255, 0.12) 30%, rgba(60, 150, 255, 0) 55%),
+    linear-gradient(0deg, rgba(40, 120, 255, 0.12) 0%, rgba(40, 120, 255, 0) 35%);
   mix-blend-mode: multiply;
 }
 .fx-grade::after {
@@ -195,7 +197,7 @@ body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
   position: absolute;
   inset: 0;
   mix-blend-mode: normal;
-  background: radial-gradient(ellipse 120% 100% at 65% 55%, rgba(0, 0, 0, 0) 55%, rgba(60, 20, 120, 0.45) 100%);
+  background: radial-gradient(ellipse 120% 100% at 65% 55%, rgba(0, 0, 0, 0) 55%, rgba(10, 40, 120, 0.35) 100%);
 }
 .fx-sun { position: absolute; right: -14vmax; top: -18vmax; width: 60vmax; height: 60vmax; mix-blend-mode: screen; }
 .fx-sun::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 244, 200, 0.95), rgba(255, 200, 120, 0.55) 22%, rgba(255, 120, 170, 0.18) 55%, rgba(255, 120, 170, 0) 100%); }
@@ -212,7 +214,7 @@ body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
 .fx-sp { position: absolute; width: 26px; height: 26px; margin: -13px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); filter: drop-shadow(0 0 6px #fff); animation: twinkle 2.6s ease-in-out infinite; }
 @keyframes twinkle { 0%, 100% { transform: scale(0) rotate(0); opacity: 0; } 40% { transform: scale(1) rotate(45deg); opacity: 1; } 70% { transform: scale(0.2) rotate(90deg); opacity: 0.4; } }
 
-/* Pinke Diagonale links: Logo, Play, Symbole */
+/* Diagonale links: Logo, Play, Symbole (7.0: blau wie im Titelbild, vorher pink) */
 .m-band {
   position: absolute;
   top: -10%;
@@ -222,8 +224,8 @@ body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
   transform: skewX(-11deg);
   transform-origin: 0 50%;
   background:
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0 26px, rgba(255, 255, 255, 0) 26px 52px),
-    linear-gradient(165deg, #ff5aa8 0%, var(--pink) 45%, #ff7a2e 100%);
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 26px, rgba(255, 255, 255, 0) 26px 52px),
+    linear-gradient(165deg, #3aa8ff 0%, #1f7ae6 50%, #1747c9 100%);
   box-shadow: 12px 0 0 #fff, 24px 0 0 var(--yellow), 30px 0 50px rgba(40, 10, 80, 0.35);
 }
 .m-main {
@@ -237,8 +239,8 @@ body:not(.riding) #app canvas { filter: saturate(1.45) contrast(1.08); }
   align-items: flex-start;
 }
 .logo { margin: 0; display: flex; flex-direction: column; line-height: 0.84; transform: rotate(-6deg); transform-origin: 0 50%; }
-.logo span { font: 400 clamp(76px, 16vh, 150px)/0.84 var(--display); text-transform: uppercase; color: #fff; -webkit-text-stroke-width: 14px; text-shadow: 0 9px 0 var(--ink); }
-.logo .l2 { color: var(--yellow); margin-left: 0.36em; }
+.logo span { font: 400 clamp(76px, 16vh, 150px)/0.84 var(--display); text-transform: uppercase; color: var(--yellow); -webkit-text-stroke-width: 14px; text-shadow: 0 9px 0 var(--ink); }
+.logo .l2 { color: var(--pink); margin-left: 0.36em; }
 .m-bottom { display: flex; flex-direction: column; width: 100%; max-width: 420px; margin-top: auto; }
 .m-bottom .b-play { height: clamp(88px, 15vh, 128px); font-size: clamp(48px, 9vh, 78px); border-radius: 28px; border-width: 6px; box-shadow: 0 10px 0 var(--ink), inset 0 -8px 0 rgba(200, 120, 0, 0.25), inset 0 6px 0 rgba(255, 255, 255, 0.55); transform: rotate(-3deg); margin-bottom: clamp(26px, 6vh, 50px); animation: pulse 1.8s ease-in-out infinite; }
 .m-day { margin: 0 0 12px; align-self: center; font: 800 14px/1.2 var(--body); color: #fff; background: rgba(20, 30, 60, 0.55); padding: 5px 12px; border-radius: 999px; letter-spacing: 0.02em; white-space: nowrap; }
@@ -1197,3 +1199,226 @@ body[data-combo="4"] #hud::after { opacity: 1; box-shadow: inset 0 0 90px 14px r
 @keyframes gdot-hide { to { opacity: 0; visibility: hidden; } }
 /* Video angefragt oder läuft: alle Knöpfe sind gesperrt (inert), der Zeiger zeigt "bitte warten" */
 body.ad-wait, body.ad-wait button { cursor: progress; }
+
+/* ------------------------------------------------------------ 7.0 Tagespokal */
+/* Medaillen-Punkte: Gold, Silber, Bronze (gleiche Farben wie die Plätze 1-3 der Bestenliste) */
+.m-tro .tc i, .m-tro .tt i, .lb-tr::before, .lb-trs .md::before { content: ''; flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--ink); background: #ffd21f; box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.14), inset 2px 2px 0 rgba(255, 255, 255, 0.55); box-sizing: border-box; }
+.m-tro .s i, .lb-tr.s::before, .lb-trs .s::before { background: #dfe7f2; }
+.m-tro .b i, .lb-tr.b::before, .lb-trs .b::before { background: #f0a060; }
+/* Zähler oben im Menü: ein Knopf (öffnet das Regal), Stufen ohne Pokal fehlen */
+.m-tro { font: inherit; color: var(--ink); cursor: pointer; gap: 10px; padding: 0 14px 0 12px; transform: rotate(1deg); }
+.m-tro .tc { display: inline-flex; align-items: center; gap: 4px; }
+.m-tro .tc[hidden] { display: none; }
+.m-tro .tc i { width: 18px; height: 18px; border-width: 3px; }
+.m-tro b { font-size: 26px; }
+.m-tro:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (max-width: 700px), (max-height: 520px) {
+  .m-tro { gap: 6px; padding: 0 10px 0 8px; }
+  .m-tro .tc { gap: 3px; }
+  .m-tro .tc i { width: 14px; height: 14px; border-width: 2.5px; }
+  .m-tro b { font-size: 20px; }
+}
+/* PC mit kleinerem Fenster (701-1279 px breit): in der Reihe stieße der Zähler ans Logo. Er hängt dann unter dem
+   Anfang der Leiste, über der Szene und links von der Bestenliste; die anderen Chips bleiben, wo sie in 6.2.3 waren. */
+@media (min-width: 701px) and (max-width: 1279px) and (min-height: 521px) {
+  .m-tro { position: absolute; top: calc(100% + 12px); left: 0; height: 44px; gap: 8px; padding: 0 12px 0 10px; border-width: 4px; border-radius: 14px; box-shadow: 0 5px 0 var(--ink); }
+  .m-tro .tc i { width: 16px; height: 16px; }
+  .m-tro b { font-size: 22px; }
+}
+/* Summe (nur schmal): Punkt in der Farbe der besten Stufe */
+.m-tro .tt { display: none; align-items: center; gap: 3px; }
+.m-tro .tt i { width: 12px; height: 12px; border-width: 2px; }
+/* schmale Handys hochkant und kleine Handys quer: die Leiste ist schon voll (wie 6.2.3). Der Zähler hängt klein unter
+   dem Ton-Knopf, außerhalb der Reihe, damit die anderen Chips genau dort bleiben, wo sie waren. */
+@media (max-width: 519px) and (min-height: 521px), (max-width: 700px) and (max-height: 520px) {
+  .m-tro { position: absolute; top: calc(100% + 6px); right: 0; height: 26px; padding: 0 8px 0 6px; border-width: 3px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); transform: none; }
+  .m-tro .tc { display: none; }
+  .m-tro .tt { display: inline-flex; }
+  .m-tro b { font-size: 16px; }
+}
+/* Handy quer, 701-760 px breit: nur die Summe, sonst stößt der volle Zähler ans Logo */
+@media (min-width: 701px) and (max-width: 760px) and (max-height: 520px) {
+  .m-tro .tc { display: none; }
+  .m-tro .tt { display: inline-flex; }
+}
+/* Status über "Play": lange Fassung, auf schmalen Spalten (Handy quer, sehr schmal hochkant) die kurze */
+.m-next i { font-style: normal; }
+.m-next .sm { display: none; }
+@media (max-height: 520px), (max-width: 359px) {
+  .m-next .lg { display: none; }
+  .m-next .sm { display: inline; }
+}
+/* Handy quer: die längere Zeile über "Play" etwas kleiner, damit sie in die schmale erste Spalte passt (ab 210 px) */
+@media (max-height: 520px) {
+  .m-day.tro { font-size: 12px; padding: 4px 10px; }
+}
+/* kleine Handys quer (schmaler als 700 px): die erste Spalte ist schon in 6.2.3 voll, dort keine Status-Zeile */
+@media (max-width: 700px) and (max-height: 520px) {
+  .m-next { display: none; }
+}
+/* Bestenliste: der Reiter "Trophies" ersetzt den Pokal davor (gleicher Platz, jetzt anklickbar) */
+.lb-tabs button[hidden] { display: none; }
+.m-lb.tro .lb-cup { display: none; }
+.lb-tabs .lb-tro { flex: none; width: 34px; padding: 0; display: grid; place-items: center; }
+.lb-tro svg { width: 22px; height: 22px; fill: var(--yellow); filter: drop-shadow(0 2px 0 var(--ink)); }
+.lb-tro[aria-selected='true'] svg { fill: var(--ink); filter: none; }
+/* Pokale neben dem Namen: ein Punkt in der Farbe der besten Stufe und die Summe */
+.lb-list li > .lb-tr { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 40px; font: 400 14px/1 var(--display); font-style: normal; color: #fff; text-shadow: 0 1px 0 var(--ink); }
+.lb-tr::before { width: 12px; height: 12px; border-width: 2px; }
+/* Reiter "Trophies": Pokale je Stufe statt Punkten */
+.lb-list li > .lb-trs { flex: none; display: flex; gap: 6px; font-style: normal; }
+.lb-trs .md { display: inline-flex; align-items: center; gap: 3px; min-width: 26px; font: 400 15px/1 var(--display); font-style: normal; color: var(--yellow); text-shadow: 0 2px 0 var(--ink); font-variant-numeric: tabular-nums; }
+.lb-trs .md::before { width: 12px; height: 12px; border-width: 2px; }
+/* keine Pokale dieser Stufe: grau (auf der pinken eigenen Zeile wirkte das halb durchsichtige Gold sonst rot) */
+.lb-trs .md.zero { opacity: 0.45; filter: grayscale(1); }
+.lb-list li.me .lb-trs .md { color: #fff; }
+@media (max-height: 520px) {
+  .lb-tabs .lb-tro { width: 28px; }
+  .lb-tro svg { width: 18px; height: 18px; }
+  .lb-trs { gap: 4px; }
+  .lb-trs .md { font-size: 13px; min-width: 22px; }
+  .lb-list li > .lb-tr { font-size: 12px; }
+}
+/* Ergebnis-Karte: Pokal-Stand in der Rang-Pille, dieselben zwei Zeilen, nie höher als in 6.2.3 */
+.e-rank.tro { max-width: 100%; }
+.e-rank.tro .rk-txt { min-width: 0; }
+.e-rank.tro .rk-txt > em, .e-rank.tro .rk-txt > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.e-rank.tro .rk-txt i { font-style: normal; }
+.e-rank.tro .sm { display: none; }
+.e-rank.tro[data-tier='2'] .rk-pos { background: #dfe7f2; }
+.e-rank.tro[data-tier='3'] .rk-pos { background: #f0a060; }
+@media (max-width: 700px), (max-height: 520px) {
+  .e-rank.tro .lg { display: none; }
+  .e-rank.tro .sm { display: inline; }
+}
+/* kleine Handys quer und sehr schmale hochkant: Restzeit und "Only"/"Hold it!" fallen weg, die Pille passt in die Spalte */
+@media (max-width: 700px) and (max-height: 520px), (max-width: 359px) {
+  .e-rank.tro .xo { display: none; }
+}
+
+/* ------------------------------------------------------------ 7.0 Pokal-Moment am Folgetag (wie der Tagesbonus, z 9) */
+#trophy { position: fixed; inset: 0; z-index: 9; background: rgba(27, 20, 70, 0.6); display: flex; flex-direction: column; align-items: center; padding: calc(100px + var(--safe-t)) 16px calc(16px + var(--safe-b)); overflow-y: auto; overflow-x: hidden; }
+#trophy > .tro-card { margin: auto 0; flex: none; }
+.tro-card { --tc: #ffd21f; position: relative; width: min(440px, 100%); padding: 84px 20px 16px; display: flex; flex-direction: column; align-items: center; text-align: center; animation: reveal-in 0.42s cubic-bezier(0.2, 1.5, 0.4, 1); }
+.tro-card[data-tier='2'] { --tc: #dfe7f2; }
+.tro-card[data-tier='3'] { --tc: #f0a060; }
+.tro-txt { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+/* großer Pokal, halb über der Karte: springt auf, Lichtstrahlen dahinter, Glanz läuft darüber, ein paar Funken */
+.tro-art { position: absolute; left: 50%; top: -86px; width: 170px; height: 170px; margin-left: -85px; pointer-events: none; }
+.tro-rays { position: absolute; inset: -34px; border-radius: 50%; background: repeating-conic-gradient(rgba(255, 236, 160, 0.55) 0 8deg, rgba(255, 236, 160, 0) 8deg 20deg); -webkit-mask: radial-gradient(closest-side, #000 30%, transparent 100%); mask: radial-gradient(closest-side, #000 30%, transparent 100%); animation: rays 24s linear infinite; }
+.tro-cup { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; animation: tro-pop 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+@keyframes tro-pop { 0% { transform: scale(0.2) rotate(-14deg); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; } }
+.tro-cup .tro-h1 { fill: none; stroke: var(--ink); stroke-width: 11; stroke-linecap: round; }
+.tro-cup .tro-h2 { fill: none; stroke: var(--tc); stroke-width: 4.5; stroke-linecap: round; }
+.tro-cup .tro-body, .tro-cup .tro-base { fill: var(--tc); stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
+.tro-cup .tro-base { filter: brightness(0.86); }
+.tro-cup .tro-hi { fill: rgba(255, 255, 255, 0.55); }
+.tro-cup .tro-star { fill: #fff; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; }
+.tro-cup .tro-shine { fill: rgba(255, 255, 255, 0.75); transform: skewX(-20deg); animation: tro-shine 2.8s ease-in-out 0.8s infinite; }
+@keyframes tro-shine { 0% { translate: 0 0; } 45%, 100% { translate: 150px 0; } }
+.tro-sp { position: absolute; width: 24px; height: 24px; margin: -12px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: twinkle 2.6s ease-in-out infinite; }
+.tro-title { margin: 0; font: 400 34px/1.05 var(--display); color: var(--yellow); -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; text-shadow: 0 5px 0 var(--ink); transform: rotate(-2deg); }
+.tro-card[data-tier='2'] .tro-title { color: #fff; }
+.tro-card[data-tier='3'] .tro-title { color: #ffb070; }
+.tro-more { margin: 0; padding: 3px 12px; border-radius: 99px; background: var(--pink); color: #fff; font: 900 14px/1.3 var(--body); }
+.tro-line { margin: 2px 0 0; font: 800 17px/1.3 var(--body); color: var(--ink); }
+.tro-line b { font: 400 21px/1 var(--display); }
+.tro-streak { margin: 0; font: 800 15px/1.3 var(--body); color: var(--muted); }
+.tro-streak b { color: #ff5b14; font-weight: 900; }
+.tro-rw { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 2px; }
+.tro-rw span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 9px; border-radius: 14px; background: #fff8d6; border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); font: 400 18px/1 var(--display); color: var(--ink); }
+.tro-rw svg { width: 22px; height: 22px; fill: currentColor; color: #12b5e0; }
+.tro-rw svg.crate { color: #ff5b14; }
+.tro-card .b-play { height: 64px; font-size: 32px; margin-top: 6px; }
+.tro-card .b-link { padding: 4px 12px; font-size: 14px; }
+/* Konfetti: fällt einmal über den ganzen Bildschirm, nur transform und opacity */
+.tro-conf { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tro-conf i { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; border: 1.5px solid rgba(27, 20, 70, 0.5); opacity: 0; animation: tro-fall 2.4s cubic-bezier(0.3, 0.2, 0.6, 1) forwards; }
+@keyframes tro-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translate(var(--dx), 82vh) rotate(var(--r)); opacity: 0; } }
+@media (max-width: 700px) {
+  #trophy { padding-top: calc(92px + var(--safe-t)); }
+  .tro-card { padding: 78px 16px 14px; }
+  .tro-art { top: -76px; width: 150px; height: 150px; margin-left: -75px; }
+  .tro-title { font-size: 30px; -webkit-text-stroke-width: 6px; }
+}
+/* kleine Handys hochkant (z. B. 320 × 568): Pokal kleiner, damit "Collect" ohne Scrollen zu sehen ist */
+@media (max-width: 700px) and (max-height: 700px) and (min-height: 521px) {
+  #trophy { padding-top: calc(70px + var(--safe-t)); }
+  .tro-card { padding: 62px 14px 12px; }
+  .tro-art { top: -64px; width: 124px; height: 124px; margin-left: -62px; }
+  .tro-title { font-size: 26px; -webkit-text-stroke-width: 6px; text-shadow: 0 4px 0 var(--ink); }
+  .tro-txt { gap: 6px; }
+  .tro-card .b-play { height: 56px; font-size: 28px; }
+}
+@media (max-width: 400px) {
+  .tro-line { font-size: 15px; }
+  .tro-line b { font-size: 19px; }
+  .tro-rw { gap: 6px; }
+  .tro-rw span { font-size: 15px; padding: 5px 9px 5px 7px; gap: 5px; }
+  .tro-rw svg { width: 18px; height: 18px; }
+}
+/* Handy quer: Pokal links neben dem Text, damit alles ohne Scrollen passt */
+@media (max-height: 520px) {
+  #trophy { padding-top: calc(12px + var(--safe-t)); padding-bottom: calc(12px + var(--safe-b)); }
+  .tro-card { width: min(600px, 100%); padding: 12px 18px 10px 8px; display: grid; grid-template-columns: 150px 1fr; align-items: center; column-gap: 8px; }
+  .tro-art { position: relative; left: auto; top: auto; margin: 0; width: 140px; height: 140px; justify-self: center; }
+  .tro-rays { inset: -16px; }
+  .tro-txt { gap: 6px; }
+  .tro-title { font-size: 26px; -webkit-text-stroke-width: 6px; text-shadow: 0 4px 0 var(--ink); }
+  .tro-line { font-size: 15px; }
+  .tro-line b { font-size: 18px; }
+  .tro-rw span { font-size: 16px; padding: 4px 10px 4px 7px; }
+  .tro-card .b-play { height: 52px; font-size: 26px; margin-top: 2px; }
+  .tro-card .b-link { padding: 2px 10px; }
+}
+@media (max-height: 380px) {
+  .tro-art { width: 112px; height: 112px; }
+  .tro-card { grid-template-columns: 120px 1fr; }
+  .tro-title { font-size: 22px; }
+  .tro-card .b-play { height: 46px; font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tro-card, .tro-cup, .tro-rays, .tro-sp, .tro-cup .tro-shine { animation: none; }
+  .tro-conf { display: none; }
+}
+
+/* ------------------------------------------------------------ 7.0 Pokal-Regal (Panel "Trophies") */
+.tabs .tab.t-tro { flex: none; width: 58px; display: grid; place-items: center; }
+.tab.t-tro svg { width: 22px; height: 22px; fill: #f5b700; filter: drop-shadow(0 2px 0 var(--ink)); }
+.tab.t-tro.on svg { fill: var(--ink); filter: none; }
+.ts-cups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ts-cup { --tc: #ffd21f; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px 10px; border-radius: 18px; background: #fff; border: 4px solid var(--ink); box-shadow: 0 5px 0 var(--ink); }
+.ts-cup.s { --tc: #dfe7f2; }
+.ts-cup.b { --tc: #f0a060; }
+.ts-cup svg { width: 58px; height: 58px; fill: var(--tc); stroke: var(--ink); stroke-width: 1.4px; paint-order: stroke fill; filter: drop-shadow(0 3px 0 var(--ink)); }
+.ts-cup.zero svg { opacity: 0.35; filter: none; }
+.ts-cup b { font: 400 34px/1 var(--display); color: var(--ink); }
+.ts-cup span { font: 900 12px/1 var(--body); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ts-streak { margin: 0; padding: 9px 14px; border-radius: 14px; background: #fff1e6; font: 800 15px/1.3 var(--body); text-align: center; }
+.ts-streak b { color: #ff5b14; font-weight: 900; }
+.ts-empty { margin: 0; padding: 14px; border-radius: 14px; background: var(--soft); font: 800 15px/1.4 var(--body); text-align: center; color: var(--ink); }
+.ts-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.ts-list li { display: grid; grid-template-columns: 16px 52px 1fr auto 74px; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #fff; border: 3px solid var(--ink); font: 800 15px/1.2 var(--body); }
+.ts-list li::before { content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--ink); background: #ffd21f; box-sizing: border-box; box-shadow: inset -2px -2px 0 rgba(0, 0, 0, 0.16), inset 2px 2px 0 rgba(255, 255, 255, 0.55); }
+/* Silber auf weißem Grund etwas dunkler, sonst sieht der Punkt leer aus */
+.ts-list li.s::before { background: #c9d4e3; }
+.ts-list li.b::before { background: #f0a060; }
+.ts-list li span { color: var(--muted); white-space: nowrap; }
+.ts-list li em { font-style: normal; font-weight: 900; }
+.ts-list li b { font: 400 19px/1 var(--display); }
+.ts-list li small { font: 800 14px/1 var(--body); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+/* schmale Handys: Reiter des Lockers mit Pokal-Reiter ohne die Zahlen, damit alle vier in eine Zeile passen */
+@media (max-width: 430px) {
+  .tabs.has-tro { gap: 6px; padding: 0 16px 10px; }
+  .tabs.has-tro .tab small { display: none; }
+  .tabs.has-tro .tab.t-tro { width: 48px; }
+  .ts-list li { grid-template-columns: 14px 48px 1fr auto 62px; gap: 6px; padding: 7px 10px; font-size: 14px; }
+}
+.ts-head { margin: 4px 0 -4px; font: 400 20px/1 var(--display); color: var(--ink); }
+@media (max-height: 520px) {
+  .ts-cups { gap: 8px; }
+  .ts-cup { flex-direction: row; justify-content: center; gap: 8px; padding: 6px; }
+  .ts-cup svg { width: 36px; height: 36px; }
+  .ts-cup b { font-size: 26px; }
+  .ts-cup span { display: none; }
+}

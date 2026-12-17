@@ -360,6 +360,25 @@ export class Audio {
     [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.25, 'triangle', 0.14, undefined, i * 0.08));
   }
 
+  /**
+   * 7.0: Pokal-Fanfare (gut 1 s, hell, nicht lauter als die Kiste). false: nichts gespielt, weil stumm oder der Ton vor
+   * der ersten Geste noch gesperrt ist; force spielt auch, während der Ton gerade erst anläuft (direkt nach dem Tippen).
+   */
+  trophy(force = false) {
+    if (!this.ctx || this.silent || (!force && this.ctx.state !== 'running')) return false;
+    [523, 659, 784].forEach((f, i) => this.tone(f, 0.16, 'square', 0.035, undefined, i * 0.09));
+    [1046, 1318, 1568].forEach((f) => this.tone(f, 0.95, 'triangle', 0.07, undefined, 0.3));
+    this.tone(2093, 0.7, 'sine', 0.03, undefined, 0.34);
+    this.hiss(1.0, 0.05, 6000, 0.3, 'highpass');
+    return true;
+  }
+
+  /** 7.0: kurzer, leiser Klang auf der Ergebnis-Karte, wenn der Lauf in eine bessere Pokal-Zone bringt */
+  zone() {
+    [1175, 1568].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.05, undefined, i * 0.08));
+    this.tone(2349, 0.3, 'sine', 0.025, undefined, 0.16);
+  }
+
   deny() {
     this.tone(220, 0.12, 'square', 0.07);
     this.tone(180, 0.18, 'square', 0.07, undefined, 0.1);

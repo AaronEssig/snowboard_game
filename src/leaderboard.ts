@@ -2,6 +2,9 @@
 // Mit Server (VITE_LB_URL beim Bauen gesetzt) gilt die weltweite Liste, sonst die eigenen Läufe
 // auf diesem Gerät. Namen: CrazyGames-Name, wenn angemeldet (der Server prüft den Anmelde-Nachweis),
 // sonst "Rider" + 4 Ziffern. Freie Namen gibt es nicht.
+// Ab 7.0 liefert der Server Pokale mit (tr, cuts, /me, Liste "trophies"). Der alte Server kennt nichts davon:
+// dann bleiben alle Felder leer, und das Spiel zeigt keinen Pokal (wie 6.2.3).
+import { Cuts, Tr, TrophyEntry, cutsOf, entryOf, trOf, PUB_RE } from './trophy';
 
 export type Period = 'all' | 'week' | 'day';
 export interface LbRow {
@@ -10,17 +13,38 @@ export interface LbRow {
   me: boolean;
   /** Kennung des Spielers (nur intern, um Ghosts ihrem Platz zuzuordnen) */
   pub?: string;
+  /** Pokale des Spielers (ab 7.0, nur wenn der Server sie schickt) */
+  tr?: Tr;
 }
 export interface LbView {
   rows: LbRow[];
   /** eigener Platz, wenn nicht in den Top 10 */
-  me: { rank: number; score: number } | null;
+  me: { rank: number; score: number; tr?: Tr } | null;
   online: boolean;
+  /** nur "day" mit neuem Server: Pokal-Grenzen der heutigen Liste */
+  cuts?: Cuts;
+}
+
+/** Antwort von /me: eigene Pokale (Server ab 7.0) */
+export interface MeInfo {
+  tr: Tr;
+  /** neueste zuerst, höchstens 30 */
+  list: TrophyEntry[];
+  yesterday: TrophyEntry | null;
+  streak: number;
+  /** letzter abgeschlossener Tag ('' = noch keiner) */
+  closed: string;
+  /** heute beim Server (UTC) */
+  day: string;
+  /** Sekunden bis 00:00 UTC */
+  resetIn: number;
 }
 
 const URL_BASE = ((import.meta.env.VITE_LB_URL as string | undefined) || '').replace(/\/+$/, '');
 const KEY = 'shred-park-lb' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 const CACHE_MS = 45_000;
+/** eigene Pokale (/me) höchstens alle 5 Minuten neu laden */
+const ME_MS = 5 * 60_000;
 
 interface Store {
   pid: string;
@@ -50,6 +74,8 @@ export interface GhostInfo {
   score: number;
   data: string;
   rank: number;
+  /** Pokale des Fahrers (ab 7.0, wenn der Server sie schickt) */
+  tr?: Tr;
 }
 
 /**
@@ -77,8 +103,21 @@ export class Leaderboard {
   readonly online = !!URL_BASE;
   private st: Store;
   private cgName: string | null = null;
-  private cache = new Map<Period, { at: number; v: LbView }>();
+  /** day: UTC-Tag beim Laden; pub: mit welcher Kennung geladen (die "me"-Markierung gilt nur für sie) */
+  private cache = new Map<Period, { at: number; v: LbView; day: string; pub: string }>();
   private tokenFn: () => Promise<string | null> = async () => null;
+  /** Kennung des Kontos aus dem Spielstand (save.trophyPub): gilt, solange dieses Gerät noch keine eigene hat */
+  private savedPub: () => string = () => '';
+  /** Kennung aus der letzten Eintragung, wenn der Server sie dem angemeldeten Konto zugeordnet hat (nur diese Sitzung) */
+  private acct = '';
+  /** Der Server kennt Pokale (Grenzen in der Tagesliste oder /me mit Daten gesehen) */
+  private v7 = false;
+  /** /me gibt es nicht (alter Server) oder Pokale sind dort aus: in dieser Sitzung nicht mehr fragen */
+  private meOff = false;
+  private meMemo: { pub: string; at: number; v: MeInfo } | null = null;
+  private meJob: { pub: string; job: Promise<MeInfo | null> } | null = null;
+  private troMemo: { pub: string; at: number; v: LbView } | null = null;
+  private troJob: { pub: string; job: Promise<LbView | null> } | null = null;
 
   constructor() {
     let st: Store | null = null;
@@ -101,6 +140,37 @@ export class Leaderboard {
 
   get name() {
     return this.cgName || guestName(this.st.pid);
+  }
+
+  /** Kennung des Kontos aus dem Spielstand nachreichen (das Spiel gibt sie, der Spielstand kann wechseln) */
+  setSavedPub(fn: () => string) {
+    this.savedPub = fn;
+  }
+
+  /**
+   * Welche Kennung zählt: angemeldet die des Kontos aus dem Spielstand (ein anderes Gerät kennt sie vor dem ersten Lauf),
+   * sonst die dieses Geräts aus der letzten Eintragung (wie 6.2.3), sonst die aus dem Spielstand.
+   */
+  get pub() {
+    const saved = this.savedPub();
+    const ok = PUB_RE.test(saved);
+    if (this.cgName && ok) return saved;
+    return this.st.pub || (ok ? saved : '');
+  }
+
+  /** Kennung des angemeldeten Kontos, wie der Server sie bei der letzten Eintragung bestätigt hat ('' = keine) */
+  get accountPub() {
+    return this.acct;
+  }
+
+  /** Der Server zeigt Pokale (sonst bleibt alles wie 6.2.3) */
+  get trophies() {
+    return this.v7;
+  }
+
+  /** Lohnt sich die Frage nach Pokalen? (offline oder alter Server: nein) */
+  get trophyAsk() {
+    return this.online && !this.meOff;
   }
 
   /** Lauf eintragen (Gesamtpunkte und Laufzeit in Sekunden) */
@@ -135,11 +205,14 @@ export class Leaderboard {
         this.st.pub = d.pub;
         this.store();
       }
+      // als Konto eingetragen (der Server gab nicht den Gast-Namen zurück): das ist die Kennung des Kontos
+      this.acct = this.cgName && typeof d.pub === 'string' && PUB_RE.test(d.pub) && typeof d.name === 'string' && d.name !== guestName(this.st.pid) ? d.pub : '';
     } catch {
       /* offline: bleibt lokal */
     }
     this.cache.clear();
     this.pending.clear();
+    this.troMemo = null;
   }
 
   /** zuletzt geladene Fahrlinien (pub und Reihenfolge bleiben dabei, damit der Platz später neu gezählt werden kann) */
@@ -152,7 +225,7 @@ export class Leaderboard {
   private ranked(course: string, list: (GhostInfo & { pub: string; order: number })[]): GhostInfo[] {
     const hit = course.slice(0, 10) === dayKey(Date.now()) ? this.cache.get('day') : undefined;
     const v = hit && performance.now() - hit.at < CACHE_MS && hit.v.online ? hit.v : null;
-    return (v ? rankAll(v, list) : list).map(({ name, score, data, rank }) => ({ name, score, data, rank }));
+    return (v ? rankAll(v, list) : list).map(({ name, score, data, rank, tr }) => ({ name, score, data, rank, ...(tr ? { tr } : {}) }));
   }
 
   /** schon geladene Fahrlinien dieser Strecke, solange sie frisch sind; sonst null (dann ghosts() fragen) */
@@ -176,12 +249,13 @@ export class Leaderboard {
       clearTimeout(to);
       if (!res.ok) return [];
       const d = await res.json();
-      const all = (d.ghosts as { name: string; score: number; pub: string; data: string }[]).map((g, i) => ({
+      const all = (d.ghosts as { name: string; score: number; pub: string; data: string; tr?: unknown }[]).map((g, i) => ({
         name: String(g.name).slice(0, 24),
         score: Number(g.score) || 0,
         pub: String(g.pub),
         data: String(g.data),
         order: i + 1,
+        tr: trOf(g.tr),
       }));
       const list = rankAll(day, all)
         .filter((g) => !this.st.pub || g.pub !== this.st.pub)
@@ -194,25 +268,27 @@ export class Leaderboard {
   }
 
   /** laufende Abfragen je Zeitraum: wer gleichzeitig dieselbe Liste will, teilt sich eine Anfrage */
-  private pending = new Map<Period, Promise<LbView>>();
+  private pending = new Map<Period, { pub: string; job: Promise<LbView> }>();
 
   view(p: Period): Promise<LbView> {
+    // 7.0: Zwischenspeicher und laufende Abfrage nur für dieselbe Kennung (sie kann mit dem Spielstand des Kontos
+    // wechseln, sonst stünde "me" an der falschen Zeile). Ohne Wechsel genau wie 6.2.3.
+    const pub = this.pub;
     const hit = this.cache.get(p);
-    if (hit && performance.now() - hit.at < CACHE_MS) return Promise.resolve(hit.v);
-    let job = this.pending.get(p);
-    if (!job) {
-      job = this.fetchView(p).finally(() => this.pending.get(p) === job && this.pending.delete(p));
-      this.pending.set(p, job);
-    }
+    if (hit && hit.pub === pub && performance.now() - hit.at < CACHE_MS) return Promise.resolve(hit.v);
+    const run = this.pending.get(p);
+    if (run && run.pub === pub) return run.job;
+    const job = this.fetchView(p, pub).finally(() => this.pending.get(p)?.job === job && this.pending.delete(p));
+    this.pending.set(p, { pub, job });
     return job;
   }
 
-  private async fetchView(p: Period): Promise<LbView> {
+  private async fetchView(p: Period, mine: string): Promise<LbView> {
     let v: LbView | null = null;
     if (this.online) {
       try {
         const q = new URLSearchParams({ period: p });
-        if (this.st.pub) q.set('me', this.st.pub);
+        if (mine) q.set('me', mine);
         const ctl = new AbortController();
         const to = setTimeout(() => ctl.abort(), 6000);
         const res = await fetch(`${URL_BASE}/top?${q}`, { signal: ctl.signal });
@@ -221,22 +297,136 @@ export class Leaderboard {
           const d = await res.json();
           v = {
             online: true,
-            rows: (d.top as { name: string; score: number; pub: string }[]).slice(0, 10).map((r) => ({
-              name: String(r.name).slice(0, 24),
-              score: Number(r.score) || 0,
-              me: !!this.st.pub && r.pub === this.st.pub,
-              pub: String(r.pub),
-            })),
+            rows: (d.top as { name: string; score: number; pub: string; tr?: unknown }[]).slice(0, 10).map((r) => {
+              const tr = trOf(r.tr);
+              return { name: String(r.name).slice(0, 24), score: Number(r.score) || 0, me: !!mine && r.pub === mine, pub: String(r.pub), ...(tr ? { tr } : {}) };
+            }),
             me: d.me && typeof d.me.rank === 'number' ? { rank: d.me.rank, score: d.me.score } : null,
           };
+          const mt = d.me && trOf(d.me.tr);
+          if (v.me && mt) v.me.tr = mt;
+          // Grenzen gibt es nur beim neuen Server, und nur für "Today"
+          const cuts = p === 'day' ? cutsOf(d.cuts) : undefined;
+          if (cuts) {
+            v.cuts = cuts;
+            this.v7 = true;
+          }
         }
       } catch {
         /* Server nicht erreichbar: eigene Läufe zeigen */
       }
     }
     v ??= this.local(p);
-    this.cache.set(p, { at: performance.now(), v });
+    this.cache.set(p, { at: performance.now(), v, day: dayKey(Date.now()), pub: mine });
     return v;
+  }
+
+  /** zuletzt geladene Liste dieses Zeitraums ohne neue Anfrage (null = noch keine, oder sie ist von einem anderen UTC-Tag) */
+  peek(p: Period): LbView | null {
+    const hit = this.cache.get(p);
+    return hit && hit.day === dayKey(Date.now()) && hit.pub === this.pub ? hit.v : null;
+  }
+
+  /**
+   * Eigene Pokale vom Server (/me), höchstens alle 5 Minuten neu. null bei jedem Fehler, offline, ohne Kennung oder beim
+   * alten Server (der antwortet 404: dann fragt diese Sitzung nicht mehr).
+   */
+  me(): Promise<MeInfo | null> {
+    const pub = this.pub;
+    if (!this.trophyAsk || !PUB_RE.test(pub)) return Promise.resolve(null);
+    const m = this.meMemo;
+    if (m && m.pub === pub && performance.now() - m.at < ME_MS) return Promise.resolve(m.v);
+    if (this.meJob?.pub !== pub) {
+      const job = this.fetchMe(pub).finally(() => this.meJob?.job === job && (this.meJob = null));
+      this.meJob = { pub, job };
+    }
+    return this.meJob.job;
+  }
+
+  /** zuletzt geladene eigene Pokale (ohne Anfrage) */
+  get meNow() {
+    const m = this.meMemo;
+    return m && m.pub === this.pub ? m.v : null;
+  }
+
+  private async fetchMe(pub: string): Promise<MeInfo | null> {
+    try {
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 6000);
+      const res = await fetch(`${URL_BASE}/me?pub=${pub}`, { signal: ctl.signal });
+      clearTimeout(to);
+      if (res.status === 404) {
+        this.meOff = true;
+        return null;
+      }
+      if (!res.ok) return null;
+      const d = await res.json();
+      const tr = trOf(d?.tr);
+      if (!tr || !Array.isArray(d.list)) return null;
+      const closed = typeof d.closed === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.closed) ? d.closed : '';
+      // Pokale beim Server aus (neuer Code, Datenbank noch nicht umgestellt): wie der alte Server behandeln
+      if (!(Number(d.api) >= 7 || closed)) {
+        this.meOff = true;
+        return null;
+      }
+      this.v7 = true;
+      const v: MeInfo = {
+        tr,
+        list: (d.list as unknown[]).map(entryOf).filter((e): e is TrophyEntry => !!e).slice(0, 30),
+        yesterday: entryOf(d.yesterday),
+        streak: Math.max(0, Math.floor(Number(d.streak) || 0)),
+        closed,
+        day: typeof d.day === 'string' ? d.day : '',
+        resetIn: Math.max(0, Number(d.resetIn) || 0),
+      };
+      this.meMemo = { pub, at: performance.now(), v };
+      return v;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Ewige Pokal-Liste (Reiter "Trophies"): eigener Zwischenspeicher, gehört nicht zu Period (submit, local und rankAll
+   * kennen sie nicht). null: nicht zu laden oder der Server kennt sie nicht.
+   */
+  trophyView(): Promise<LbView | null> {
+    if (!this.online || !this.v7) return Promise.resolve(null);
+    const pub = this.pub;
+    const m = this.troMemo;
+    if (m && m.pub === pub && performance.now() - m.at < CACHE_MS) return Promise.resolve(m.v);
+    if (this.troJob?.pub !== pub) {
+      const job = this.fetchTrophies(pub).finally(() => this.troJob?.job === job && (this.troJob = null));
+      this.troJob = { pub, job };
+    }
+    return this.troJob.job;
+  }
+
+  private async fetchTrophies(pub: string): Promise<LbView | null> {
+    try {
+      const q = new URLSearchParams({ period: 'trophies' });
+      if (pub) q.set('me', pub);
+      const ctl = new AbortController();
+      const to = setTimeout(() => ctl.abort(), 6000);
+      const res = await fetch(`${URL_BASE}/top?${q}`, { signal: ctl.signal });
+      clearTimeout(to);
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (!Array.isArray(d?.top)) return null;
+      const top = d.top as { name: string; pub: string; tr?: unknown }[];
+      // alter Server: liefert die normale Liste ohne Pokale
+      if (top.some((r) => !trOf(r?.tr))) return null;
+      const rows: LbRow[] = top.slice(0, 10).map((r) => {
+        const tr = trOf(r.tr)!;
+        return { name: String(r.name).slice(0, 24), score: tr.g + tr.s + tr.b, me: !!pub && r.pub === pub, pub: String(r.pub), tr };
+      });
+      const mt = d.me && typeof d.me.rank === 'number' ? trOf(d.me.tr) : undefined;
+      const v: LbView = { online: true, rows, me: mt ? { rank: d.me.rank, score: mt.g + mt.s + mt.b, tr: mt } : null };
+      this.troMemo = { pub, at: performance.now(), v };
+      return v;
+    } catch {
+      return null;
+    }
   }
 
   private local(p: Period): LbView {
