@@ -1221,7 +1221,8 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 /* PC mit kleinerem Fenster (701-1279 px breit): in der Reihe stieße der Zähler ans Logo. Er hängt dann unter dem
    Anfang der Leiste, über der Szene und links von der Bestenliste; die anderen Chips bleiben, wo sie in 6.2.3 waren. */
 @media (min-width: 701px) and (max-width: 1279px) and (min-height: 521px) {
-  .m-tro { position: absolute; top: calc(100% + 12px); left: 0; height: 44px; gap: 8px; padding: 0 12px 0 10px; border-width: 4px; border-radius: 14px; box-shadow: 0 5px 0 var(--ink); }
+  /* z-index: in hohen Fenstern (4:3) reicht das Logo bis hierher und läge sonst über dem Zähler (nicht anklickbar) */
+  .m-tro { position: absolute; z-index: 1; top: calc(100% + 12px); left: 0; height: 44px; gap: 8px; padding: 0 12px 0 10px; border-width: 4px; border-radius: 14px; box-shadow: 0 5px 0 var(--ink); }
   .m-tro .tc i { width: 16px; height: 16px; }
   .m-tro b { font-size: 22px; }
 }
@@ -1231,7 +1232,7 @@ body.ad-wait, body.ad-wait button { cursor: progress; }
 /* schmale Handys hochkant und kleine Handys quer: die Leiste ist schon voll (wie 6.2.3). Der Zähler hängt klein unter
    dem Ton-Knopf, außerhalb der Reihe, damit die anderen Chips genau dort bleiben, wo sie waren. */
 @media (max-width: 519px) and (min-height: 521px), (max-width: 700px) and (max-height: 520px) {
-  .m-tro { position: absolute; top: calc(100% + 6px); right: 0; height: 26px; padding: 0 8px 0 6px; border-width: 3px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); transform: none; }
+  .m-tro { position: absolute; z-index: 1; top: calc(100% + 6px); right: 0; height: 26px; padding: 0 8px 0 6px; border-width: 3px; border-radius: 10px; box-shadow: 0 3px 0 var(--ink); transform: none; }
   .m-tro .tc { display: none; }
   .m-tro .tt { display: inline-flex; }
   .m-tro b { font-size: 16px; }

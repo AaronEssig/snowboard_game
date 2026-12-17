@@ -261,6 +261,10 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   // 7.0: Pokale, die der andere Stand derselben Herkunft schon kennt, gehen nicht verloren (die Entscheidung oben bleibt)
   const other = best === cloud ? local : best === local ? cloud : null;
   if (other && other !== best && !stranger(best, other)) mergeTrophies(best, other);
+  // 7.0: Der Server verschiebt die Pokale des Gastes dieses Geräts beim ersten angemeldeten Lauf ins Konto. Was der Gast
+  // davon schon abgeholt hat, gilt dann auch im Konto als abgeholt (sonst gäbe es die Belohnung ein zweites Mal).
+  // Preis: Ein noch nicht abgeholter Pokal des Kontos aus derselben Zeit gibt keine Belohnung mehr, er bleibt im Regal.
+  if (guest && guest.trophySeen > best.trophySeen) best.trophySeen = guest.trophySeen;
   // ... und solange das so ist, kommt der eigene Stand des Kontos nicht in einen Speicher, in dem nichts oder ein Stand
   // anderer Herkunft liegt: er landete sonst im Speicher des Gastes. Das Hochladen holt der nächste Abgleich nach.
   if (same && own && best === own && (!cloud || stranger(own, cloud))) remote = null;
@@ -271,6 +275,21 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   // ab jetzt gehört der Stand im Speicher zu diesem Schlüssel (wichtig für einen späteren, zweiten Abgleich)
   loadedFrom = key;
   return best === cur ? null : best;
+}
+
+/** 7.0: Namen der Konten, von denen ein Spielstand auf diesem Gerät liegt (Schlüssel SAVE_KEY@Name) */
+export function accountsHere(): string[] {
+  const pre = SAVE_KEY + '@';
+  const out: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(pre) && k.length > pre.length) out.push(k.slice(pre.length));
+    }
+  } catch {
+    /* privater Modus */
+  }
+  return out;
 }
 
 /**

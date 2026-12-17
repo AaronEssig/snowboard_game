@@ -18,7 +18,7 @@ import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
 import { startMenuSnow } from './ui/menufx';
-import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, SaveData } from './save';
+import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, accountsHere, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
@@ -219,7 +219,10 @@ export class Game {
     setOutfitRenderer((o, size) => this.outfitThumb(o, size));
     this.menu = new Menu({
       save: this.save,
-      onRide: () => this.startRide(),
+      // nicht hinter einem offenen Fenster (Pokal, Tagesbonus): per Tab kann Play den Fokus bekommen
+      onRide: () => {
+        if (!this.tro.open && !this.daily.open) this.startRide();
+      },
       onBuyBoard: (i) => this.buyBoard(i),
       onEquipSkin: (s) => this.equipSkin(s),
       onOpenCrates: (c, n, free) => this.openCrates(c, n, free),
@@ -244,6 +247,7 @@ export class Game {
     };
     // Kennung des Kontos aus dem Spielstand: so kennt ein anderes Gerät die Pokale schon vor seinem ersten Lauf
     this.lb.setSavedPub(() => this.save.trophyPub);
+    this.lb.setOnlyMe((name) => name === '' && accountsHere().length === 0);
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
     this.tro.onCollect = (shelf) => this.claimTrophies(shelf);
@@ -540,6 +544,12 @@ export class Game {
       this.user = name;
       this.auth = performance.now();
       pauseCloud();
+      // ein offenes Pokal-Fenster gehört zum bisherigen Spieler: schließen, ohne abzuholen (es kommt im neuen Stand wieder)
+      if (this.tro.open) {
+        this.tro.hide();
+        this.troLate = false;
+        this.syncBanners();
+      }
       setTimeout(() => this.relinkIdle(), AUTH_WAIT + 200);
     });
     this.ads.loadingStart();
@@ -581,6 +591,10 @@ export class Game {
       pauseCloud();
       this.asking = true;
       void this.ads.userName().then((name) => {
+        // wie bei einer gemeldeten Anmeldung: Bestenliste und Pokale gehören ab jetzt diesem Spieler (sonst sähe nach
+        // einer Abmeldung der Gast-Stand noch die Pokale des Kontos und bekäme sie ein zweites Mal)
+        this.lb.setUser(name);
+        this.lbPanel.refresh();
         this.user = name;
         this.auth = -Infinity;
         this.asking = false;
@@ -909,7 +923,8 @@ export class Game {
       if (this.state !== 'menu' || this.save.runs === 0) return;
       if (me) this.takeMe(me);
       this.troSwitch(this.lb.trophies);
-      this.menuStatus(v);
+      // peek: nur eine Liste von heute und mit der aktuellen Kennung
+      this.menuStatus(v && this.lb.peek('day'));
       this.dayLabel();
       // ein noch nicht abgeholter Pokal: den Moment zeigen, sobald das Menü frei ist (/me kam nach dem ersten Blick)
       if (me && unseen(me.list, this.save.trophySeen).length) this.menuIdle();
@@ -936,8 +951,10 @@ export class Game {
       }
       return;
     }
-    const idx = v.rows.findIndex((r) => r.me);
-    el.innerHTML = menuLine(idx >= 0 ? idx + 1 : v.me?.rank ?? 0, cuts);
+    // eigener Platz nur, wenn die Liste mit der eigenen Pokal-Kennung geladen ist (nach dem Abmelden nicht die des Kontos)
+    const mine = !!this.lb.trophyKey && this.lb.trophyKey === this.lb.pub;
+    const idx = mine ? v.rows.findIndex((r) => r.me) : -1;
+    el.innerHTML = menuLine(idx >= 0 ? idx + 1 : mine ? v.me?.rank ?? 0 : 0, cuts);
     el.classList.remove('hidden');
     this.lbPanel.bRank = cuts.bRank;
     this.funnel?.hit('trophy_shown');
@@ -989,7 +1006,8 @@ export class Game {
    */
   private claimTrophies(shelf: boolean) {
     const me = this.lb.meNow;
-    const list = me && this.save.runs > 0 ? claimable(me.list, this.save.trophySeen) : [];
+    // während einer An- oder Abmeldung nichts abholen: die Belohnung landete im Stand, der gleich ersetzt wird
+    const list = me && this.save.runs > 0 && this.auth === null ? claimable(me.list, this.save.trophySeen) : [];
     let crates = 0;
     for (const e of list) {
       const r = trophyReward(e.tier);
@@ -1007,8 +1025,9 @@ export class Game {
     this.menu.refresh();
     this.syncBanners();
     if (crates) this.notice(crates > 1 ? `${crates} crates added: open them in Crates` : 'Crate added: open it in Crates');
-    if (shelf) this.menu.open('trophies');
-    else setTimeout(() => this.menuIdle(), 250);
+    if (shelf) {
+      if (this.state === 'menu') this.menu.open('trophies');
+    } else setTimeout(() => this.menuIdle(), 250);
   }
 
   /** Daten für das Pokal-Regal: Zähler, Verlauf (vom Server mit Punkten, sonst aus dem Spielstand), Serie, Bronze-Grenze */

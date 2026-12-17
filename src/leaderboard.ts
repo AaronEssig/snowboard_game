@@ -50,6 +50,11 @@ interface Store {
   pid: string;
   pub: string;
   runs: { s: number; ts: number }[];
+  /**
+   * 7.0: wem pub gehört: '' = Gast dieses Geräts, sonst der Name des Kontos, das zuletzt eingetragen hat.
+   * Fehlt bei Speichern aus 6.2.3 (dann unbekannt, bis zum nächsten Lauf).
+   */
+  who?: string;
 }
 
 /** gleiche Rechnung wie auf dem Server (server/src/worker.ts) */
@@ -108,13 +113,15 @@ export class Leaderboard {
   private tokenFn: () => Promise<string | null> = async () => null;
   /** Kennung des Kontos aus dem Spielstand (save.trophyPub): gilt, solange dieses Gerät noch keine eigene hat */
   private savedPub: () => string = () => '';
+  /** 7.0: Hat auf dem Gerät nur dieser Spieler gespielt (Name, '' = Gast)? Dann gehört dem Gast auch ein pub ohne who (aus 6.2.3). */
+  private onlyMe: (name: string) => boolean = () => false;
   /** Kennung aus der letzten Eintragung, wenn der Server sie dem angemeldeten Konto zugeordnet hat (nur diese Sitzung) */
   private acct = '';
   /** Der Server kennt Pokale (Grenzen in der Tagesliste oder /me mit Daten gesehen) */
   private v7 = false;
   /** /me gibt es nicht (alter Server) oder Pokale sind dort aus: in dieser Sitzung nicht mehr fragen */
   private meOff = false;
-  private meMemo: { pub: string; at: number; v: MeInfo } | null = null;
+  private meMemo: { pub: string; at: number; day: string; v: MeInfo } | null = null;
   private meJob: { pub: string; job: Promise<MeInfo | null> } | null = null;
   private troMemo: { pub: string; at: number; v: LbView } | null = null;
   private troJob: { pub: string; job: Promise<LbView | null> } | null = null;
@@ -133,13 +140,22 @@ export class Leaderboard {
 
   /** CrazyGames-Konto verbinden (Name + Nachweis für den Server) */
   setUser(name: string | null, tokenFn?: () => Promise<string | null>) {
-    if (name !== this.cgName) this.cache.clear();
+    if (name !== this.cgName) {
+      this.cache.clear();
+      // die Kennung des Kontos aus dieser Sitzung gilt nur für dieses Konto
+      this.acct = '';
+    }
     this.cgName = name;
     if (tokenFn) this.tokenFn = tokenFn;
   }
 
   get name() {
     return this.cgName || guestName(this.st.pid);
+  }
+
+  /** Prüfung für pub ohne who (das Spiel gibt sie: es kennt die Spielstände auf dem Gerät) */
+  setOnlyMe(fn: (name: string) => boolean) {
+    this.onlyMe = fn;
   }
 
   /** Kennung des Kontos aus dem Spielstand nachreichen (das Spiel gibt sie, der Spielstand kann wechseln) */
@@ -161,6 +177,27 @@ export class Leaderboard {
   /** Kennung des angemeldeten Kontos, wie der Server sie bei der letzten Eintragung bestätigt hat ('' = keine) */
   get accountPub() {
     return this.acct;
+  }
+
+  /**
+   * Kennung für die eigenen Pokale (/me, Pokal-Liste, Status-Zeile im Menü): nur eine, die sicher diesem Spieler gehört.
+   * Angemeldet: die des Kontos (Spielstand, Eintragung dieser Sitzung oder letzte Eintragung dieses Kontos auf dem Gerät).
+   * Gast: nur die aus einer Gast-Eintragung. Nach dem Abmelden steht in pub noch die des Kontos; mit ihr bekäme der
+   * Gast-Spielstand die Pokale des Kontos (und ihre Belohnungen) ein zweites Mal. '' = keine (dann keine Pokale abfragen).
+   * pub aus 6.2.3 (ohne who): gilt nur für Gäste und nur, wenn auf dem Gerät kein Konto einen Spielstand hat (die
+   * meisten Gäste). Angemeldet nie: die pub kann auch die des Gastes auf diesem Gerät sein, das Konto bekäme dann dessen
+   * Pokale (und der Gast sie später ein zweites Mal). Sonst erst nach dem nächsten Lauf (der setzt who).
+   */
+  get trophyKey() {
+    const s = this.st;
+    const name = this.cgName || '';
+    const ok = PUB_RE.test(s.pub) && (s.who === name || (s.who === undefined && !this.cgName && this.onlyMe('')));
+    if (this.cgName) {
+      const saved = this.savedPub();
+      if (PUB_RE.test(saved)) return saved;
+      if (this.acct) return this.acct;
+    }
+    return ok ? s.pub : '';
   }
 
   /** Der Server zeigt Pokale (sonst bleibt alles wie 6.2.3) */
@@ -192,6 +229,8 @@ export class Leaderboard {
   }
 
   private async send(score: number, secs: number, extra?: { course: string; ghost: string }) {
+    // angemeldet beim Absenden (die Antwort kann nach einem Wechsel kommen)
+    const who = this.cgName;
     try {
       const token = this.cgName ? await this.tokenFn() : null;
       const res = await fetch(URL_BASE + '/submit', {
@@ -206,7 +245,18 @@ export class Leaderboard {
         this.store();
       }
       // als Konto eingetragen (der Server gab nicht den Gast-Namen zurück): das ist die Kennung des Kontos
-      this.acct = this.cgName && typeof d.pub === 'string' && PUB_RE.test(d.pub) && typeof d.name === 'string' && d.name !== guestName(this.st.pid) ? d.pub : '';
+      const guest = typeof d.name === 'string' && d.name === guestName(this.st.pid);
+      const acct = who && who === this.cgName && typeof d.pub === 'string' && PUB_RE.test(d.pub) && typeof d.name === 'string' && !guest ? d.pub : '';
+      if (who === this.cgName) this.acct = acct;
+      // 7.0: merken, wem pub gehört (Gast oder welches Konto), für die Pokale nach einem Abmelden
+      if (typeof d.pub === 'string' && d.pub === this.st.pub) {
+        const owner = guest ? '' : acct ? (who as string) : undefined;
+        if (owner !== this.st.who) {
+          if (owner === undefined) delete this.st.who;
+          else this.st.who = owner;
+          this.store();
+        }
+      }
     } catch {
       /* offline: bleibt lokal */
     }
@@ -275,7 +325,8 @@ export class Leaderboard {
     // wechseln, sonst stünde "me" an der falschen Zeile). Ohne Wechsel genau wie 6.2.3.
     const pub = this.pub;
     const hit = this.cache.get(p);
-    if (hit && hit.pub === pub && performance.now() - hit.at < CACHE_MS) return Promise.resolve(hit.v);
+    // "Today" von gestern (kurz nach 00:00 UTC) nicht mehr aus dem Zwischenspeicher
+    if (hit && hit.pub === pub && performance.now() - hit.at < CACHE_MS && (p !== 'day' || hit.day === dayKey(Date.now()))) return Promise.resolve(hit.v);
     const run = this.pending.get(p);
     if (run && run.pub === pub) return run.job;
     const job = this.fetchView(p, pub).finally(() => this.pending.get(p)?.job === job && this.pending.delete(p));
@@ -328,14 +379,14 @@ export class Leaderboard {
   }
 
   /**
-   * Eigene Pokale vom Server (/me), höchstens alle 5 Minuten neu. null bei jedem Fehler, offline, ohne Kennung oder beim
-   * alten Server (der antwortet 404: dann fragt diese Sitzung nicht mehr).
+   * Eigene Pokale vom Server (/me), höchstens alle 5 Minuten neu, nach 00:00 UTC sofort (der Pokal von gestern ist dann da).
+   * null bei jedem Fehler, offline, ohne Kennung oder beim alten Server (der antwortet 404: dann fragt diese Sitzung nicht mehr).
    */
   me(): Promise<MeInfo | null> {
-    const pub = this.pub;
+    const pub = this.trophyKey;
     if (!this.trophyAsk || !PUB_RE.test(pub)) return Promise.resolve(null);
     const m = this.meMemo;
-    if (m && m.pub === pub && performance.now() - m.at < ME_MS) return Promise.resolve(m.v);
+    if (m && m.pub === pub && m.day === dayKey(Date.now()) && performance.now() - m.at < ME_MS) return Promise.resolve(m.v);
     if (this.meJob?.pub !== pub) {
       const job = this.fetchMe(pub).finally(() => this.meJob?.job === job && (this.meJob = null));
       this.meJob = { pub, job };
@@ -346,10 +397,12 @@ export class Leaderboard {
   /** zuletzt geladene eigene Pokale (ohne Anfrage) */
   get meNow() {
     const m = this.meMemo;
-    return m && m.pub === this.pub ? m.v : null;
+    return m && m.pub === this.trophyKey ? m.v : null;
   }
 
   private async fetchMe(pub: string): Promise<MeInfo | null> {
+    // Tag beim Absenden: eine Antwort, die kurz vor Mitternacht losging, gilt nicht für den neuen Tag
+    const day = dayKey(Date.now());
     try {
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 6000);
@@ -379,7 +432,7 @@ export class Leaderboard {
         day: typeof d.day === 'string' ? d.day : '',
         resetIn: Math.max(0, Number(d.resetIn) || 0),
       };
-      this.meMemo = { pub, at: performance.now(), v };
+      this.meMemo = { pub, at: performance.now(), day, v };
       return v;
     } catch {
       return null;
@@ -392,7 +445,7 @@ export class Leaderboard {
    */
   trophyView(): Promise<LbView | null> {
     if (!this.online || !this.v7) return Promise.resolve(null);
-    const pub = this.pub;
+    const pub = this.trophyKey;
     const m = this.troMemo;
     if (m && m.pub === pub && performance.now() - m.at < CACHE_MS) return Promise.resolve(m.v);
     if (this.troJob?.pub !== pub) {
