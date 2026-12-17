@@ -140,11 +140,12 @@ class Ghost {
 
   constructor(
     readonly track: Decoded,
+    /** Fahrlinie, wie sie ankam: daran wird ein Ghost im nächsten Lauf wiedererkannt */
+    readonly src: string,
     readonly label: string,
     readonly color: string,
     readonly me: boolean,
     scene: THREE.Scene,
-    /** Platz in der Tagesliste (0 = keiner) */
     readonly rank = 0,
   ) {
     // halbtransparent, ohne dunklen Umriss
@@ -216,7 +217,12 @@ class Ghost {
 
   dispose(scene: THREE.Scene) {
     scene.remove(this.rig.root, this.tag);
-    for (const m of this.mats) m.dispose();
+    // jede Figur hat eigene Formen und eigene Bilder (Brille, Board): ohne das hier bleibt mit jedem Lauf mehr im Grafikspeicher
+    this.rig.root.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const m of this.mats) {
+      (m as THREE.MeshBasicMaterial).map?.dispose();
+      m.dispose();
+    }
     (this.tag.material as THREE.SpriteMaterial).map?.dispose();
     this.tag.material.dispose();
   }
@@ -227,16 +233,25 @@ export class GhostView {
   private list: Ghost[] = [];
   constructor(private scene: THREE.Scene) {}
 
+  /** Ghosts für den nächsten Lauf. Wer schon da ist (gleiche Linie, gleicher Name), bleibt: nur Neue werden gebaut. */
   set(tracks: GhostTrack[]) {
-    this.clear();
+    const old = this.list;
+    this.list = [];
     let ci = 1;
     for (const tr of tracks) {
-      const d = decode(tr.data);
-      if (!d) continue;
       const label = tr.me ? 'You (last run)' : tr.name;
       const color = tr.me ? COLORS[0] : COLORS[1 + ((ci++ - 1) % (COLORS.length - 1))];
-      this.list.push(new Ghost(d, label, color, tr.me, this.scene, tr.me ? 0 : tr.rank ?? 0));
+      const rank = tr.me ? 0 : tr.rank ?? 0;
+      const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.rank === rank && g.src === tr.data);
+      if (i >= 0) {
+        this.list.push(old.splice(i, 1)[0]);
+        continue;
+      }
+      const d = decode(tr.data);
+      if (d) this.list.push(new Ghost(d, tr.data, label, color, tr.me, this.scene, rank));
     }
+    for (const g of old) g.dispose(this.scene);
+    this.hide();
   }
 
   /** Punkte für die Fortschrittsleiste */

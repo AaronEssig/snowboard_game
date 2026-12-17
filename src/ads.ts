@@ -45,6 +45,10 @@ export type BannerSize = { w: number; h: number };
 const DEMO_MIDGAME_GAP = 180_000;
 /** nach "gerade keine Werbung" den Knopf so lange ausblenden */
 const RETRY_MS = 90_000;
+/** das SDK nimmt gameplayStart und gameplayStop je nur einmal pro Sekunde an (ms, mit etwas Luft) */
+const SDK_THROTTLE = 1050;
+/** so lange darf eine Werbe-Anfrage ohne jede Antwort bleiben (ms), danach geht das Spiel weiter */
+const AD_REQUEST_MAX = 15_000;
 
 type Placement = 'rewarded' | 'midroll' | 'ingameBanner';
 
@@ -71,7 +75,13 @@ export class Ads {
   private sdk: CgSdk | null = null;
   private store: NonNullable<CgSdk['data']> | null = null;
   private playing = false;
+  /** was die Plattform zuletzt gemeldet bekam, und wann [Stopp, Start] */
+  private told = false;
+  private toldAt = [-Infinity, -Infinity];
+  private playTimer = 0;
   private busy = false;
+  /** eine Anfrage, die adGuard aufgegeben hat, ist beim SDK noch offen: bis sie sich meldet, nimmt es keine neue an */
+  private hung = false;
   private lastDemoMid = -Infinity;
   private banners = new Map<string, string>();
   private allow = { rewarded: false, midgame: false, banner: false };
@@ -85,6 +95,8 @@ export class Ads {
   onPlatformMute: (muted: boolean) => void = () => {};
   /** kurze Meldung für den Spieler (z. B. "Gerade keine Werbung verfügbar") */
   onNotice: (text: string) => void = () => {};
+  /** Video angefragt oder läuft: das Spiel sperrt so lange alle Knöpfe (Regel von CrazyGames) */
+  onBusy: (busy: boolean) => void = () => {};
 
   async init() {
     const w = window as unknown as { CrazyGames?: { SDK?: CgSdk } };
@@ -134,9 +146,20 @@ export class Ads {
     }
   }
 
+  /** Video ist angefragt oder läuft (bis adFinished oder adError) */
+  get adBusy() {
+    return this.busy;
+  }
+
+  private setBusy(on: boolean) {
+    if (on === this.busy) return;
+    this.busy = on;
+    this.onBusy(on);
+  }
+
   /** Belohnungs-Video kann gerade angeboten werden (sonst Knopf ausblenden) */
   get canReward() {
-    return this.mode !== 'off' && this.allow.rewarded && performance.now() >= this.rewardedPauseUntil;
+    return this.mode !== 'off' && this.allow.rewarded && !this.hung && performance.now() >= this.rewardedPauseUntil;
   }
 
   /** Banner in diesem Container möglich */
@@ -175,11 +198,6 @@ export class Ads {
     }
   }
 
-  /** Video ist angefragt oder läuft: dann gleicht das Spiel den Spielstand nicht mit dem Konto ab */
-  get adBusy() {
-    return this.busy;
-  }
-
   /**
    * Spielstand-Speicher der Plattform (falls vorhanden): hängt am CrazyGames-Konto, Gäste bleiben auf dem Gerät.
    * Nach einer Anmeldung mitten im Spiel legt das SDK ein neues Objekt an (sdk.data ist dann der Speicher des Kontos).
@@ -200,9 +218,31 @@ export class Ads {
     this.call(() => this.sdk!.game.loadingStop());
   }
 
+  /**
+   * Fahrt läuft / läuft nicht. Das SDK nimmt jede der beiden Meldungen nur einmal je Sekunde an und wirft
+   * die übrigen weg. "Restart" im Pausenmenü meldete Start, Stopp, Start in einer halben Sekunde: der letzte
+   * Start ging verloren, für die Plattform stand das Spiel den ganzen Lauf über still. Darum nie zweimal dasselbe
+   * innerhalb einer Sekunde: eine zu frühe Meldung wird nachgeholt. Die erste Meldung geht wie in 6.1.1 sofort raus.
+   */
   gameplay(on: boolean) {
     if (on === this.playing) return;
     this.playing = on;
+    clearTimeout(this.playTimer);
+    this.tellPlay();
+  }
+
+  private tellPlay() {
+    const on = this.playing;
+    if (on === this.told) return;
+    const i = on ? 1 : 0;
+    const wait = this.toldAt[i] + SDK_THROTTLE - performance.now();
+    if (wait > 0) {
+      clearTimeout(this.playTimer);
+      this.playTimer = window.setTimeout(() => this.tellPlay(), wait);
+      return;
+    }
+    this.told = on;
+    this.toldAt[i] = performance.now();
     this.call(() => (on ? this.sdk!.game.gameplayStart() : this.sdk!.game.gameplayStop()));
   }
 
@@ -219,29 +259,36 @@ export class Ads {
     }
   }
 
-  /** Video zwischen zwei Läufen. Löst immer auf, auch ohne Werbung. */
-  midgame(): Promise<void> {
-    if (this.busy) return Promise.resolve();
+  /** Video zwischen zwei Läufen. Löst immer auf, auch ohne Werbung; true nur, wenn wirklich ein Video lief. */
+  midgame(): Promise<boolean> {
+    if (this.busy || this.hung) return Promise.resolve(false);
     if (this.mode === 'demo') {
-      if (performance.now() - this.lastDemoMid < DEMO_MIDGAME_GAP) return Promise.resolve();
+      if (performance.now() - this.lastDemoMid < DEMO_MIDGAME_GAP) return Promise.resolve(false);
       this.lastDemoMid = performance.now();
-      return this.demoVideo('Ad break', 3).then(() => undefined);
+      return this.demoVideo('Ad break', 3);
     }
-    if (this.mode !== 'sdk' || !this.sdk || !this.allow.midgame) return Promise.resolve();
+    if (this.mode !== 'sdk' || !this.sdk || !this.allow.midgame) return Promise.resolve(false);
     return new Promise((resolve) => {
-      this.busy = true;
+      this.setBusy(true);
       let started = false;
       const done = (e?: { code?: string }) => {
-        this.busy = false;
+        clearTimeout(guard);
         if (started) this.onAdAudio(false);
         if (e?.code === 'adsDisabled') this.allow.midgame = false;
-        resolve();
+        this.setBusy(false);
+        this.unhang();
+        resolve(started);
       };
+      const guard = this.adGuard(() => started, () => {
+        done();
+        this.hang();
+      });
       try {
         this.sdk!.ad.requestAd('midgame', {
           adStarted: () => {
             started = true;
             this.onAdAudio(true);
+            this.setBusy(true);
           },
           adFinished: () => done(),
           adError: (e) => done(e),
@@ -252,24 +299,39 @@ export class Ads {
     });
   }
 
-  /** Belohnungs-Video. true nur, wenn es bis zum Ende lief. */
-  rewarded(): Promise<boolean> {
+  /**
+   * Belohnungs-Video. true nur, wenn es bis zum Ende lief.
+   * late: Das Video kam erst, nachdem die Anfrage schon als gescheitert galt (adGuard), und lief dann doch bis
+   * zum Ende. Der Aufrufer hat längst "false" gehört; die Belohnung steht dem Spieler trotzdem zu.
+   */
+  rewarded(late?: () => void): Promise<boolean> {
     if (this.busy) return Promise.resolve(false);
     if (this.mode === 'demo') return this.demoVideo('Reward video', 4);
     if (this.mode !== 'sdk' || !this.sdk || !this.canReward) return Promise.resolve(false);
     return new Promise((resolve) => {
-      this.busy = true;
+      this.setBusy(true);
       let started = false;
+      let gaveUp = false;
       const end = (ok: boolean) => {
-        this.busy = false;
+        clearTimeout(guard);
         if (started) this.onAdAudio(false);
+        this.setBusy(false);
+        this.unhang();
+        if (ok && gaveUp) late?.();
         resolve(ok);
       };
+      const guard = this.adGuard(() => started, () => {
+        end(false);
+        gaveUp = true;
+        this.onNotice('No video available right now. Try again later.');
+        this.hang();
+      });
       try {
         this.sdk!.ad.requestAd('rewarded', {
           adStarted: () => {
             started = true;
             this.onAdAudio(true);
+            this.setBusy(true);
           },
           adFinished: () => end(true),
           adError: (e) => {
@@ -281,7 +343,7 @@ export class Ads {
             } else {
               // kein Video verfügbar: Knopf eine Weile ausblenden, dann wieder anbieten
               this.rewardedPauseUntil = performance.now() + RETRY_MS;
-              this.onNotice('No video available right now. Try again later.');
+              if (!gaveUp) this.onNotice('No video available right now. Try again later.');
             }
             end(false);
             this.onChange();
@@ -291,6 +353,33 @@ export class Ads {
         end(false);
       }
     });
+  }
+
+  /**
+   * Sicherung für die Anfrage: meldet das SDK weder Start noch Ende, bliebe das Spiel gesperrt (alle Knöpfe
+   * warten auf adFinished oder adError). Nach einer Weile ohne Antwort gilt die Anfrage als gescheitert.
+   * Ein Video, das schon läuft, wird nie abgebrochen; startet es doch noch, sperrt es wieder bis zu seinem Ende
+   * (und ein Belohnungs-Video zahlt dann über "late" aus).
+   */
+  private adGuard(started: () => boolean, fail: () => void) {
+    return window.setTimeout(() => {
+      if (!started()) fail();
+    }, AD_REQUEST_MAX);
+  }
+
+  /**
+   * Die aufgegebene Anfrage ist beim SDK noch offen; jede weitere bekäme sofort einen Fehler ("already in progress").
+   * Bis sie sich doch noch meldet, gibt es darum keine Belohnungs-Knöpfe und keine Video-Pause.
+   */
+  private hang() {
+    this.hung = true;
+    this.onChange();
+  }
+
+  private unhang() {
+    if (!this.hung) return;
+    this.hung = false;
+    this.onChange();
   }
 
   /** Banner in einen Container setzen (Container muss sichtbar sein und genau die Größe haben). */
@@ -334,19 +423,21 @@ export class Ads {
   }
 
   clearBanner(id: string) {
+    // erst das SDK räumen lassen: findet es seinen Banner im Container nicht mehr, führt es ihn weiter als offen
+    if (this.banners.has(id)) {
+      this.banners.delete(id);
+      this.call(() => this.sdk!.banner.clearBanner(id));
+    }
     const el = document.getElementById(id);
     if (el) {
       el.classList.remove('on', 'demo');
       el.innerHTML = '';
     }
-    if (!this.banners.has(id)) return;
-    this.banners.delete(id);
-    this.call(() => this.sdk!.banner.clearBanner(id));
   }
 
   /** Probe-Modus: Vollbild-Overlay mit Countdown statt echter Werbung. */
   private demoVideo(title: string, secs: number): Promise<boolean> {
-    this.busy = true;
+    this.setBusy(true);
     this.onAdAudio(true);
     return new Promise((resolve) => {
       const ov = document.createElement('div');
@@ -361,8 +452,8 @@ export class Ads {
         if (left <= 0) {
           clearInterval(iv);
           ov.remove();
-          this.busy = false;
           this.onAdAudio(false);
+          this.setBusy(false);
           resolve(true);
         }
       }, 1000);

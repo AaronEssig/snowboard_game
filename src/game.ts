@@ -4,7 +4,7 @@ import { BOARDS, CRATES, CRATE_MULTI, Crate, Skin, SKINS, Rarity, RARITIES, DUPL
 import { Course, HALF_W } from './world/course';
 import { levelOf, runXp, levelReward, Reward, rewardText, bumpMission, refillMissions, missionText, missionReward, Mission, MissionKind, dailyState, dailyIndex, DAILY, RUN_PRICES, courseLength, localDay, rookieNext, rookieAt, isGolden, streakBonus } from './progress';
 import { DailyBox } from './ui/daily';
-import { RunGoals, Goal, goalTier } from './goals';
+import { RunGoals, Goal, goalTier, CourseCaps } from './goals';
 import { WorldView } from './world/view';
 import { buildSky, SUN_DIR, Sky, PALETTES } from './world/sky';
 import { Rider } from './rider/rider';
@@ -17,7 +17,7 @@ import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
 import { startMenuSnow } from './ui/menufx';
-import { load, save, linkCloud, cloudMoved, pauseCloud, SaveData } from './save';
+import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
@@ -47,11 +47,17 @@ const FREE_CRATE_GAP = 10 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
-/** Abfahrten pro Tag für die Gratis-Kiste */
+/** Tasten, mit denen gefahren wird (Pfeile, WASD, ZQSD, Leertaste) */
+const PLAY_KEYS = /^(Arrow(Left|Right|Up|Down)|[wasdqz ])$/i;
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
 /** nach einer Anmeldung mitten im Spiel so lange warten (ms), bis die Plattform den Stand des Kontos sicher geladen hat (sie braucht höchstens 10 s) */
 const AUTH_WAIT = 12_000;
+/** so lange nach dem Zieleinlauf zählen Leertaste und Enter noch nicht als "Ride again" (Sekunden) */
+const END_KEY_WAIT = 0.6;
+/** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
+const END_TAP_WAIT = 0.45;
+/** Abfahrten pro Tag für den Tages-Bonus */
 const RUN_GOAL = 5;
 /** 5 Abfahrten am Tag: Flocken-Bonus (bis 5.4 eine Kiste) */
 const TODAY_BONUS = 2000;
@@ -132,6 +138,12 @@ export class Game {
   finished = false;
   private finishT = 0;
   private endShown = false;
+  /** wann der Ergebnis-Bildschirm aufging (performance.now) */
+  private endAt = 0;
+  /** seit die Karte steht, wurde ein Finger oder die Maus neu aufgesetzt (erst dann zählen Tipps auf ihre Knöpfe) */
+  private endDown = false;
+  /** in dieser Sitzung schon gesagt: morgen wartet der Tagesbonus */
+  private toldDaily = false;
   private doubled = false;
   private lastSize: string | undefined;
   private menuTick = 0;
@@ -223,6 +235,7 @@ export class Game {
     this.ads.onAdAudio = (on) => this.audio.setAdMute(on);
     this.ads.onPlatformMute = (on) => this.audio.setPlatformMute(on);
     this.ads.onNotice = (t) => this.notice(t);
+    this.ads.onBusy = (on) => this.adLock(on);
     // Werbung kam dazu oder fiel weg (Adblocker erkannt, kein Video, keine Banner): Knöpfe und Banner anpassen
     this.ads.onChange = () => {
       this.syncBanners();
@@ -252,7 +265,20 @@ export class Game {
     $('runEnd').addEventListener('pointerdown', (e) => {
       if (!(e.target as HTMLElement).closest('#runAgainBtn')) this.stopAuto();
     });
+    // Tipps auf die Karte zählen erst, wenn sie steht und der Finger danach aufgesetzt wurde. Vorher drückte ein Daumen,
+    // der beim Zieleinlauf noch vom Lenken auf dem Bildschirm lag, beim Loslassen den Knopf darunter ("Menu": Serie weg,
+    // quer "Ride again": Karte nie gesehen). Und solange die Karte aufspringt, liegen die Knöpfe noch an anderer Stelle.
+    $('runEnd').addEventListener('pointerdown', () => {
+      if (performance.now() - this.endAt >= END_TAP_WAIT * 1000) this.endDown = true;
+    }, true);
+    $('runEnd').addEventListener('click', (e) => {
+      // Enter auf dem Knopf und Aufrufe aus dem Code kommen ohne Zeiger (detail 0): die gelten immer
+      if (e.detail === 0 || this.endDown) return;
+      e.stopPropagation();
+      e.preventDefault();
+    }, true);
     $('runTopBtn').addEventListener('click', () => {
+      if (this.ads.adBusy) return;
       this.audio.click();
       this.backToTop();
     });
@@ -283,15 +309,16 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       this.audio.setHidden(document.hidden);
       if (document.hidden && this.state === 'ride') this.setPaused(true);
+      if (document.hidden) flushCloud(this.save);
     });
+    window.addEventListener('pagehide', () => flushCloud(this.save));
     const unlock = () => this.audio.unlock();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
-      if (this.endShown && e.key !== 'r' && e.key !== 'R' && e.key !== 'Enter' && e.key !== ' ') this.stopAuto();
-      if ((e.key === 'r' || e.key === 'R') && this.endShown && this.state === 'ride' && !this.fading) this.rideAgain();
-      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !(e.target instanceof HTMLButtonElement)) {
+      if (this.endShown && !e.repeat) this.endKey(e);
+      if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
       }
@@ -337,6 +364,21 @@ export class Game {
     $('musicBtn').setAttribute('aria-checked', String(!this.save.musicOff));
     $('menuSound').classList.toggle('off', allOff);
     $('menuSound').setAttribute('aria-label', allOff ? 'Sound on' : 'Sound off');
+  }
+
+  /**
+   * Video angefragt oder läuft: bis es vorbei ist (adFinished oder adError), lässt sich nichts anklicken
+   * oder per Taste auslösen. Sonst könnte unter der Werbung schon der nächste Lauf starten.
+   * Startet ein Video erst, nachdem die Anfrage schon als gescheitert galt (Ads.adGuard), kann schon wieder
+   * gefahren werden: dann hält die Fahrt an, und nach dem Video wartet das Pausenmenü.
+   */
+  private adLock(on: boolean) {
+    document.body.classList.toggle('ad-wait', on);
+    for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily', 'pause']) $(id).inert = on;
+    this.syncBanners();
+    if (on) return this.setPaused(true);
+    if (this.paused) ($('resumeBtn') as HTMLButtonElement).focus({ preventScroll: true });
+    else if (this.endShown && !this.fading) ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
   }
 
   /** kurze Meldung unten in der Mitte */
@@ -583,6 +625,14 @@ export class Game {
   /** Banner nur im Menü und auf dem Ergebnis-Bildschirm, nie während der Fahrt. */
   syncBanners() {
     const w = window.innerWidth, h = window.innerHeight;
+    // Solange ein Video angefragt ist oder läuft, gibt es kein Banner: das SDK lehnt die Anfrage ab (danach bliebe
+    // der Platz eine Minute leer) und räumt beim Start des Videos alle Banner selbst weg. Der Platz bleibt reserviert,
+    // damit nichts verrutscht; nach dem Video fragt adLock neu an.
+    if (this.ads.adBusy) {
+      this.ads.clearBanner('menuAd');
+      this.ads.clearBanner('endAd');
+      return;
+    }
     const menuOn = this.ready && this.state === 'menu' && !this.menu.busy && !this.fading;
     let mSize: BannerSize | null = null;
     if (menuOn && this.ads.canBanner('menuAd')) {
@@ -595,11 +645,19 @@ export class Game {
     const endOn = this.endShown && this.state === 'ride' && !this.fading;
     let eSize: BannerSize | null = null;
     if (endOn && this.ads.canBanner('endAd')) {
-      if (w >= 800 && h >= 720) eSize = { w: 728, h: 90 };
-      else if (w >= 340 && h >= 660) eSize = { w: 320, h: 50 };
+      if (w >= 800 && h >= 720 && this.endFits(90)) eSize = { w: 728, h: 90 };
+      else if (w >= 340 && h >= 660 && this.endFits(50)) eSize = { w: 320, h: 50 };
     }
     document.body.classList.toggle('ad-end', !!eSize);
     this.ads.banner('endAd', eSize);
+  }
+
+  /** Passt ein Banner dieser Höhe ganz unter die Ergebnis-Karte? Angeschnittene Banner lehnt das SDK ab ("notVisible"). */
+  private endFits(bh: number) {
+    const box = $('runEnd');
+    const cs = getComputedStyle(box);
+    const card = box.querySelector('.e-card') as HTMLElement;
+    return card.offsetHeight + parseFloat(cs.rowGap) + bh + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) <= window.innerHeight;
   }
 
   private freeCrateLeft() {
@@ -608,13 +666,22 @@ export class Game {
 
   /** Gratis-Kiste per Belohnungs-Video (mit Wartezeit, damit es nicht zu oft kommt) */
   private async freeCrate() {
+    if (this.ads.adBusy) return;
     if (!this.ads.canReward || this.freeCrateLeft() > 0) {
       this.audio.deny();
       return;
     }
     this.audio.click();
     this.ads.clearBanner('menuAd');
-    const ok = await this.ads.rewarded();
+    const ok = await this.ads.rewarded(() => {
+      // Video lief erst nach der Wartezeit durch: die Kiste wartet im Kisten-Fach (das Menü kann schon zu sein)
+      this.save.freeCrateAt = Date.now();
+      this.save.gifts.push(CRATES[0].id);
+      this.persist();
+      this.menu.refresh();
+      this.updateFreeCrate();
+      this.notice('Video reward: a free crate waits in the menu');
+    });
     this.syncBanners();
     if (!ok) return;
     this.save.freeCrateAt = Date.now();
@@ -643,42 +710,53 @@ export class Game {
 
   /** Ergebnis verdoppeln per Belohnungs-Video */
   private async doubleRun() {
-    if (this.doubled || !this.endShown) return;
+    if (this.doubled || !this.endShown || this.fading || this.ads.adBusy) return;
     const btn = $('doubleBtn') as HTMLButtonElement;
     btn.disabled = true;
+    this.stopAuto();
     this.audio.click();
     this.ads.clearBanner('endAd');
-    const ok = await this.ads.rewarded();
+    const total = this.run.pts + this.run.goalPts;
+    const run = this.save.runs;
+    const pay = () => {
+      this.save.points += total;
+      this.persist();
+      this.audio.buy();
+      // Video lief erst nach der Wartezeit durch und die Karte dieses Laufs ist schon weg: kurz melden
+      if (!this.endShown || this.save.runs !== run || this.doubled) return this.notice(`Video reward: +${fmt(total)} flakes`);
+      this.doubled = true;
+      this.ads.happytime();
+      btn.disabled = true;
+      btn.classList.remove('hidden');
+      btn.classList.add('used');
+      btn.querySelector('span')!.textContent = 'Doubled!';
+      btn.querySelector('use')?.setAttribute('href', '#i-check');
+      this.countUp($('runTotal'), total, total * 2, 0.9);
+    };
+    const ok = await this.ads.rewarded(pay);
     this.syncBanners();
     if (!ok) {
       btn.disabled = false;
       btn.classList.toggle('hidden', !this.ads.canReward);
       return;
     }
-    const total = this.run.pts + this.run.goalPts;
-    this.doubled = true;
-    this.save.points += total;
-    this.persist();
-    this.audio.buy();
-    this.ads.happytime();
-    btn.classList.add('used');
-    btn.querySelector('span')!.textContent = 'Doubled!';
-    btn.querySelector('use')?.setAttribute('href', '#i-check');
-    this.countUp($('runTotal'), total, total * 2, 0.9);
+    pay();
   }
 
   /** "Ride again": zwischen zwei Läufen darf eine Video-Pause kommen (das SDK begrenzt die Häufigkeit) */
   private async rideAgain() {
-    if (this.fading) return;
+    if (this.fading || !this.endShown || this.ads.adBusy) return;
+    this.stopAuto();
     this.audio.click();
-    ($('runAgainBtn') as HTMLButtonElement).disabled = true;
     this.ads.clearBanner('endAd');
-    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf
+    // wer gerade ein Belohnungs-Video gesehen hat, bekommt nicht gleich noch eine Pause
+    if (this.doubled) this.adAtRun = this.sessionRuns;
+    // die ersten Läufe ohne Video-Pause: erst einmal ins Spiel finden lassen; danach höchstens jeden 2. Lauf (wie 6.1.1)
+    // Bis das Video fertig ist, sind alle Knöpfe gesperrt (adBusy, adLock).
     if (this.save.runs >= 6 && this.sessionRuns >= 2 && this.sessionRuns - this.adAtRun >= 2) {
       this.adAtRun = this.sessionRuns;
       await this.ads.midgame();
     }
-    ($('runAgainBtn') as HTMLButtonElement).disabled = false;
     this.backToTop(true);
   }
 
@@ -749,8 +827,13 @@ export class Game {
     return out;
   }
 
+  /**
+   * Speichern. Während gefahren wird, nur auf dem Gerät: das Konto (CrazyGames Data-Modul) bekommt den Stand am Ziel,
+   * bei Pause oder Abbruch und wenn die Seite verdeckt oder geschlossen wird (flushCloud). So ruft die Fahrt das SDK
+   * so selten auf wie in 6.1.1 (nur gameplayStart/Stop).
+   */
   private persist() {
-    save(this.save);
+    save(this.save, this.state === 'ride' && !this.finished && !this.paused && !this.fading);
   }
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
@@ -765,6 +848,18 @@ export class Game {
     $('menuDay').innerHTML = `New map in: <b>${t}</b>`;
     this.relinkIdle();
   }
+
+  /** Was die heutige Strecke bis zum Ziel bietet (Halfpipe, XXL-Kicker): für die Lauf-Ziele */
+  private courseCaps(): CourseCaps {
+    const c = this.course;
+    if (this.caps && this.caps.seed === c.seed && this.caps.finish === c.finish) return this.caps;
+    const probe = new Course(c.seed, c.finish);
+    probe.ensure(c.finish);
+    const signs = probe.sections.flatMap((s) => s.signs).filter((g) => g.z < c.finish);
+    this.caps = { seed: c.seed, finish: c.finish, pipe: signs.some((g) => g.kind === 'pipe'), xxl: signs.some((g) => g.label === 'XXL') };
+    return this.caps;
+  }
+  private caps: (CourseCaps & { seed: number; finish: number }) | null = null;
 
   private rebuildCourse() {
     this.course = new Course(this.dailySeed(this.palette), courseLength(this.save.runs, this.save.runLen));
@@ -859,7 +954,11 @@ export class Game {
     if (!d.ready) return this.daily.hide();
     if (double) {
       this.ads.clearBanner('menuAd');
-      const ok = await this.ads.rewarded();
+      const ok = await this.ads.rewarded(() => {
+        // Video lief erst nach der Wartezeit durch: doppelt abholen, oder die zweite Hälfte nachreichen
+        if (dailyState(this.save).ready) return void this.claimDaily(false).then(() => this.lateDaily());
+        this.lateDaily();
+      });
       if (!ok) {
         this.daily.adFailed(this.ads.canReward);
         this.syncBanners();
@@ -879,6 +978,15 @@ export class Game {
     setTimeout(() => this.menuIdle(), 250);
   }
 
+  /** zweite Hälfte des Tagesbonus für ein Video, das erst nach der Wartezeit durchlief */
+  private lateDaily() {
+    const r = DAILY[dailyIndex(this.save.dailyStreak)];
+    this.grant(r, 1);
+    this.persist();
+    this.menu.refresh();
+    this.notice(`Video reward: ${r.kind === 'points' ? '+' : ''}${rewardText(r)}`);
+  }
+
   // ---------------------------------------------------------------- Ablauf
 
   private placeAtStart() {
@@ -891,7 +999,7 @@ export class Game {
   }
 
   startRide(hold = false) {
-    if (!this.ready || this.state === 'ride') return;
+    if (!this.ready || this.state === 'ride' || this.ads.adBusy) return;
     if (!hold) this.audio.unlock();
     this.introHold = hold;
     this.state = 'ride';
@@ -920,7 +1028,9 @@ export class Game {
     this.doubled = false;
     this.swipeBuf = [];
     this.popReq = false;
-    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random);
+    // Ziele, die die heutige Strecke hergibt (6.2), erst ab dem zweiten Lauf: der erste zieht genau wie 6.1.1
+    const caps = this.save.runs >= 1 ? { ...this.courseCaps(), kmh: this.rider.phys.cruise * 3.6 } : undefined;
+    this.goals = new RunGoals(goalTier(this.save.goalsDone), Math.random, caps);
     this.xpAtStart = this.save.xp;
     this.runMissions = [];
     this.goals.onDone = (g) => this.onGoal(g);
@@ -952,9 +1062,13 @@ export class Game {
   }
 
   setPaused(on: boolean) {
-    if (on === this.paused || (on && (this.state !== 'ride' || this.finished))) return;
+    // hinter der Blende ist die Fahrt schon vorbei: die Pause-Karte bliebe sonst über dem Menü stehen
+    if (on === this.paused || (on && (this.state !== 'ride' || this.finished || this.fading))) return;
+    // unter einer Werbung geht es nicht weiter (Tasten erreichen das Spiel auch dann)
+    if (!on && this.ads.adBusy) return;
     if (on) Hud.fillGoals($('pauseGoals'), this.goals.list);
     this.paused = on;
+    if (on) flushCloud(this.save);
     $('pause').classList.toggle('hidden', !on);
     this.input.enabled = !on && this.state === 'ride';
     this.input.reset();
@@ -967,6 +1081,7 @@ export class Game {
   backToTop(again = false) {
     if (this.state !== 'ride' || this.fading) return;
     this.fading = true;
+    flushCloud(this.save);
     if (!this.finished) this.bankCombo();
     this.ads.gameplay(false);
     this.audio.whoosh();
@@ -994,7 +1109,7 @@ export class Game {
       $('fade').classList.remove('on');
       this.fading = false;
       // "Ride again": gleich los, sonst ins Menü
-      if (again) this.startRide();
+      if (again && !this.ads.adBusy) this.startRide();
       else {
         this.menu.show(true);
         this.syncBanners();
@@ -1709,6 +1824,12 @@ export class Game {
     near.innerHTML = '';
     // knapp am eigenen Rekord vorbei: groß und motivierend, aber nur wenn es wirklich knapp ist
     if (!best && prevBest > 0 && total < prevBest && total > 0 && prevBest - total <= prevBest * 0.35) this.nearLine(`Only <b>${fmt(prevBest - total)}</b> to beat your best!`);
+    // erster Spieltag: einmal je Sitzung sagen, dass morgen etwas wartet (den Tagesbonus gibt es ab dem zweiten Tag).
+    // Kurz, damit die Zeile wie "Only X to beat your best!" einzeilig bleibt (sonst rutscht "Menu" am Handy quer aus dem Bild)
+    else if (!this.toldDaily && this.save.runs >= 3 && this.save.firstDay === today && this.save.dailyDay === '') {
+      this.toldDaily = true;
+      this.nearLine('<b>Daily bonus</b> tomorrow!');
+    }
     $('runRank').classList.add('hidden');
     // Ziel für den nächsten Lauf: immer eine konkrete Zahl, die knapp über dem Erreichten liegt
     const goal = this.save.bestRun > total ? this.save.bestRun : Math.ceil((total * 1.15 + 1) / 500) * 500;
@@ -1750,6 +1871,8 @@ export class Game {
     again.textContent = `Ride again ×${nextMult.toFixed(1)}`;
     if (streakPts > 0) this.streakLine(`Streak <b>×${(1 + streak).toFixed(1)}</b> · +${fmt(streakPts)} flakes`);
     this.autoT = AUTO_AGAIN;
+    this.endAt = performance.now();
+    this.endDown = false;
     again.style.setProperty('--auto', '0');
     again.classList.add('auto');
     $('runEnd').classList.remove('hidden');
@@ -1758,6 +1881,34 @@ export class Game {
     if (best) this.ads.happytime();
     this.syncBanners();
     ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
+  }
+
+  /**
+   * Tasten auf dem Ergebnis-Bildschirm: R, Enter und Leertaste fahren weiter. Fahrtasten brechen den
+   * Countdown nicht ab (wer im Ziel noch lenkt, will nicht "anschauen"), alle anderen Tasten schon.
+   */
+  private endKey(e: KeyboardEvent) {
+    const k = e.key;
+    // Pause-Karte oder Werbung liegt darüber: Tasten gehören nicht dem Ergebnis
+    if (this.adOpen()) return;
+    if (k === 'r' || k === 'R') {
+      if (this.state === 'ride' && !this.fading) this.rideAgain();
+      return;
+    }
+    if (k === ' ' || k === 'Enter') {
+      // auf einem anderen Knopf (Menu, Double it) gilt der Knopf; Enter auf "Ride again" klickt der Browser selbst.
+      // Kurz nach dem Zieleinlauf noch nicht: die Leertaste ist auch die Sprungtaste.
+      const btn = e.target instanceof HTMLButtonElement ? e.target : null;
+      const free = !btn || (k === ' ' && btn.id === 'runAgainBtn');
+      if (performance.now() - this.endAt <= END_KEY_WAIT * 1000) return;
+      if (free) this.rideAgain();
+      // Leertaste auf "Menu" oder "Double it": die Eingabe schluckt sie für das Spiel (Input, preventDefault),
+      // der Browser drückt den Knopf dann nicht mehr selbst
+      else if (k === ' ' && !e.repeat) btn!.click();
+      return;
+    }
+    if (PLAY_KEYS.test(k) || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return;
+    this.stopAuto();
   }
 
   private streakLine(html: string) {
@@ -1775,7 +1926,7 @@ export class Game {
 
   /** läuft gerade eine Werbung oder ein anderes Fenster über dem Endbildschirm? */
   private adOpen() {
-    return this.paused || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
+    return this.paused || this.ads.adBusy || ['crate', 'panel', 'daily'].some((id) => !$(id).classList.contains('hidden'));
   }
 
   private goalLine(html: string) {

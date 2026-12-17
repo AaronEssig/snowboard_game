@@ -382,7 +382,14 @@ export function parseSave(raw: string | null): SaveData {
   }
 }
 
-export function save(d: SaveData) {
+/** der Stand auf dem Gerät ist weiter als der bei der Plattform (während der Fahrt zurückgehalten, siehe save) */
+let cloudBehind = false;
+
+/**
+ * Speichern. holdCloud: nur auf dem Gerät, die Plattform bekommt den Stand erst mit flushCloud oder dem nächsten
+ * normalen Speichern (während der Fahrt: dort ruft 6.1.1 das SDK nie auf, und so bleibt es auch mit Konto).
+ */
+export function save(d: SaveData, holdCloud = false) {
   d.rev++;
   const json = JSON.stringify(d);
   try {
@@ -390,5 +397,15 @@ export function save(d: SaveData) {
   } catch {
     // privater Modus o. ä.: einfach weiterspielen
   }
+  if (holdCloud && remote) {
+    cloudBehind = true;
+    return;
+  }
+  cloudBehind = false;
   remote?.(json, d);
+}
+
+/** Zurückgehaltenen Stand jetzt an die Plattform geben (Ziel, Pause, Abbruch, Seite verdeckt oder geschlossen) */
+export function flushCloud(d: SaveData) {
+  if (cloudBehind) save(d);
 }
