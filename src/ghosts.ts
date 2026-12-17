@@ -240,15 +240,19 @@ export class GhostView {
     let ci = 1;
     for (const tr of tracks) {
       const label = tr.me ? 'You (last run)' : tr.name;
-      const color = tr.me ? COLORS[0] : COLORS[1 + ((ci++ - 1) % (COLORS.length - 1))];
+      // Farbe wie 6.2.2: nur Ghosts, die wirklich fahren, zählen weiter (eine kaputte Linie verschiebt die Farben nicht)
+      const color = tr.me ? COLORS[0] : COLORS[1 + ((ci - 1) % (COLORS.length - 1))];
       const rank = tr.me ? 0 : tr.rank ?? 0;
       const i = old.findIndex((g) => g.me === tr.me && g.label === label && g.color === color && g.rank === rank && g.src === tr.data);
-      if (i >= 0) {
-        this.list.push(old.splice(i, 1)[0]);
-        continue;
+      let g: Ghost | null = null;
+      if (i >= 0) g = old.splice(i, 1)[0];
+      else {
+        const d = decode(tr.data);
+        if (d) g = new Ghost(d, tr.data, label, color, tr.me, this.scene, rank);
       }
-      const d = decode(tr.data);
-      if (d) this.list.push(new Ghost(d, tr.data, label, color, tr.me, this.scene, rank));
+      if (!g) continue;
+      this.list.push(g);
+      if (!tr.me) ci++;
     }
     for (const g of old) g.dispose(this.scene);
     this.hide();

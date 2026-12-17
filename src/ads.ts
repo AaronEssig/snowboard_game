@@ -49,6 +49,13 @@ const RETRY_MS = 90_000;
 const SDK_THROTTLE = 1050;
 /** so lange darf eine Werbe-Anfrage ohne jede Antwort bleiben (ms), danach geht das Spiel weiter */
 const AD_REQUEST_MAX = 15_000;
+/**
+ * so lange (ms) darf ein gestartetes Video ohne Ende oder Fehler laufen, bevor das Spiel wieder freigegeben wird.
+ * Gezählt wird nur Zeit mit sichtbarem Tab: Klick auf die Anzeige (neuer Tab), App-Wechsel oder Sperrbildschirm
+ * halten das Video an, ohne dass etwas abgestürzt ist.
+ */
+const AD_PLAY_MAX = 180_000;
+const AD_PLAY_TICK = 1000;
 
 type Placement = 'rewarded' | 'midroll' | 'ingameBanner';
 
@@ -271,8 +278,10 @@ export class Ads {
     return new Promise((resolve) => {
       this.setBusy(true);
       let started = false;
+      let play = 0;
       const done = (e?: { code?: string }) => {
         clearTimeout(guard);
+        clearInterval(play);
         if (started) this.onAdAudio(false);
         if (e?.code === 'adsDisabled') this.allow.midgame = false;
         this.setBusy(false);
@@ -289,6 +298,13 @@ export class Ads {
             started = true;
             this.onAdAudio(true);
             this.setBusy(true);
+            clearInterval(play);
+            play = this.playGuard(() => {
+              this.onAdAudio(false);
+              this.setBusy(false);
+              this.hang();
+              resolve(true);
+            });
           },
           adFinished: () => done(),
           adError: (e) => done(e),
@@ -312,8 +328,12 @@ export class Ads {
       this.setBusy(true);
       let started = false;
       let gaveUp = false;
+      let play = 0;
+      // das SDK meldet das Ende nur einmal; käme es doppelt, zahlte "late" sonst zweimal
+      let closed = false;
       const end = (ok: boolean) => {
         clearTimeout(guard);
+        clearInterval(play);
         if (started) this.onAdAudio(false);
         this.setBusy(false);
         this.unhang();
@@ -332,9 +352,24 @@ export class Ads {
             started = true;
             this.onAdAudio(true);
             this.setBusy(true);
+            clearInterval(play);
+            // wie bei der Anfrage: aufgeben und freigeben; endet das Video doch noch, zahlt "late" aus
+            play = this.playGuard(() => {
+              gaveUp = true;
+              this.onAdAudio(false);
+              this.setBusy(false);
+              this.hang();
+              resolve(false);
+            });
           },
-          adFinished: () => end(true),
+          adFinished: () => {
+            if (closed) return;
+            closed = true;
+            end(true);
+          },
           adError: (e) => {
+            if (closed) return;
+            closed = true;
             const code = e?.code;
             if (code === 'adsDisabled' || code === 'adblock') {
               // in dieser Sitzung gibt es keine Belohnungs-Videos: Knöpfe weg
@@ -365,6 +400,24 @@ export class Ads {
     return window.setTimeout(() => {
       if (!started()) fail();
     }, AD_REQUEST_MAX);
+  }
+
+  /**
+   * Sicherung nach dem Start: meldet das SDK nach AD_PLAY_MAX sichtbarer Zeit weder Ende noch Fehler (Video-Fenster
+   * abgestürzt), gibt das Spiel die Knöpfe wieder frei, statt bis zum Neuladen gesperrt zu bleiben (6.2.2 war ohne
+   * Sperre immer bedienbar). Das Video selbst wird nicht abgebrochen; neue Werbung gibt es erst, wenn es sich meldet
+   * (hang). Zeit mit verdecktem Tab zählt nicht (siehe AD_PLAY_MAX).
+   */
+  private playGuard(fail: () => void) {
+    let seen = 0;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      seen += AD_PLAY_TICK;
+      if (seen < AD_PLAY_MAX) return;
+      clearInterval(id);
+      fail();
+    }, AD_PLAY_TICK);
+    return id;
   }
 
   /**

@@ -47,14 +47,10 @@ const FREE_CRATE_GAP = 10 * 60_000;
 /** Punkte für einen Grind: Grundwert plus Dauer, gedeckelt */
 const grindPts = (t: number) => Math.round((50 + Math.min(t, 3) * 130) / 10) * 10;
 
-/** Tasten, mit denen gefahren wird (Pfeile, WASD, ZQSD, Leertaste) */
-const PLAY_KEYS = /^(Arrow(Left|Right|Up|Down)|[wasdqz ])$/i;
 /** Sekunden bis zum automatischen Ride again */
 const AUTO_AGAIN = 6;
 /** nach einer Anmeldung mitten im Spiel so lange warten (ms), bis die Plattform den Stand des Kontos sicher geladen hat (sie braucht höchstens 10 s) */
 const AUTH_WAIT = 12_000;
-/** so lange nach dem Zieleinlauf zählen Leertaste und Enter noch nicht als "Ride again" (Sekunden) */
-const END_KEY_WAIT = 0.6;
 /** so lange nach dem Erscheinen der Ergebnis-Karte zählt ein neu aufgesetzter Finger noch nicht (Sekunden; die Karte springt 0,42 s lang auf) */
 const END_TAP_WAIT = 0.45;
 /** Abfahrten pro Tag für den Tages-Bonus */
@@ -317,7 +313,7 @@ export class Game {
     window.addEventListener('keydown', unlock);
     window.addEventListener('keydown', (e) => {
       if ((e.key === 'Escape' || e.key === 'p') && this.state === 'ride' && !this.fading && !this.finished) this.setPaused(!this.paused);
-      if (this.endShown && !e.repeat) this.endKey(e);
+      if (this.endShown) this.endKey(e);
       if ((e.key === 'Enter' || e.key === ' ') && this.state === 'menu' && this.ready && !this.menu.busy && !this.daily.open && !this.ads.adBusy && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         this.startRide();
@@ -371,12 +367,16 @@ export class Game {
    * oder per Taste auslösen. Sonst könnte unter der Werbung schon der nächste Lauf starten.
    * Startet ein Video erst, nachdem die Anfrage schon als gescheitert galt (Ads.adGuard), kann schon wieder
    * gefahren werden: dann hält die Fahrt an, und nach dem Video wartet das Pausenmenü.
+   * Nicht während der Blende ins Menü: dort ist die Fahrt schon vorbei, sonst läge die Pause-Karte über dem Menü.
    */
   private adLock(on: boolean) {
     document.body.classList.toggle('ad-wait', on);
     for (const id of ['menu', 'runEnd', 'panel', 'crate', 'daily', 'pause']) $(id).inert = on;
     this.syncBanners();
-    if (on) return this.setPaused(true);
+    if (on) {
+      if (!this.fading) this.setPaused(true);
+      return;
+    }
     if (this.paused) ($('resumeBtn') as HTMLButtonElement).focus({ preventScroll: true });
     else if (this.endShown && !this.fading) ($('runAgainBtn') as HTMLButtonElement).focus({ preventScroll: true });
   }
@@ -828,12 +828,14 @@ export class Game {
   }
 
   /**
-   * Speichern. Während gefahren wird, nur auf dem Gerät: das Konto (CrazyGames Data-Modul) bekommt den Stand am Ziel,
-   * bei Pause oder Abbruch und wenn die Seite verdeckt oder geschlossen wird (flushCloud). So ruft die Fahrt das SDK
-   * so selten auf wie in 6.1.1 (nur gameplayStart/Stop).
+   * Speichern. Im ersten Lauf, solange gefahren wird, nur auf dem Gerät: das Konto (CrazyGames Data-Modul) bekommt den
+   * Stand am Ziel, bei Pause oder Abbruch und wenn die Seite verdeckt oder geschlossen wird (flushCloud). So ruft der
+   * erste Lauf das SDK so selten auf wie 6.1.1 (nur gameplayStart/Stop).
+   * Ab Lauf 2 geht jeder Stand sofort auch ins Konto (wie 6.2.2): beim Schließen der Seite käme ein zurückgehaltener
+   * Stand bei CrazyGames oft nicht mehr an (die Seite speichert dort erst nach einer kurzen Wartezeit).
    */
   private persist() {
-    save(this.save, this.state === 'ride' && !this.finished && !this.paused && !this.fading);
+    save(this.save, this.save.runs === 0 && this.state === 'ride' && !this.finished && !this.paused && !this.fading);
   }
 
   /** Neue Strecke (neuer Zufall, aktuelle Länge) und Fahrer an den Start */
@@ -1062,8 +1064,7 @@ export class Game {
   }
 
   setPaused(on: boolean) {
-    // hinter der Blende ist die Fahrt schon vorbei: die Pause-Karte bliebe sonst über dem Menü stehen
-    if (on === this.paused || (on && (this.state !== 'ride' || this.finished || this.fading))) return;
+    if (on === this.paused || (on && (this.state !== 'ride' || this.finished))) return;
     // unter einer Werbung geht es nicht weiter (Tasten erreichen das Spiel auch dann)
     if (!on && this.ads.adBusy) return;
     if (on) Hud.fillGoals($('pauseGoals'), this.goals.list);
@@ -1884,31 +1885,18 @@ export class Game {
   }
 
   /**
-   * Tasten auf dem Ergebnis-Bildschirm: R, Enter und Leertaste fahren weiter. Fahrtasten brechen den
-   * Countdown nicht ab (wer im Ziel noch lenkt, will nicht "anschauen"), alle anderen Tasten schon.
+   * Tasten auf dem Ergebnis-Bildschirm wie in 6.1.1: R fährt weiter, Enter drückt den Knopf mit dem Fokus, die
+   * Leertaste (Sprungtaste) tut nichts, jede andere Taste hält das automatische "Ride again" an.
+   * Neu: Liegt die Pause-Karte oder eine Werbung darüber, gehören die Tasten nicht dem Ergebnis.
    */
   private endKey(e: KeyboardEvent) {
-    const k = e.key;
-    // Pause-Karte oder Werbung liegt darüber: Tasten gehören nicht dem Ergebnis
     if (this.adOpen()) return;
+    const k = e.key;
     if (k === 'r' || k === 'R') {
       if (this.state === 'ride' && !this.fading) this.rideAgain();
       return;
     }
-    if (k === ' ' || k === 'Enter') {
-      // auf einem anderen Knopf (Menu, Double it) gilt der Knopf; Enter auf "Ride again" klickt der Browser selbst.
-      // Kurz nach dem Zieleinlauf noch nicht: die Leertaste ist auch die Sprungtaste.
-      const btn = e.target instanceof HTMLButtonElement ? e.target : null;
-      const free = !btn || (k === ' ' && btn.id === 'runAgainBtn');
-      if (performance.now() - this.endAt <= END_KEY_WAIT * 1000) return;
-      if (free) this.rideAgain();
-      // Leertaste auf "Menu" oder "Double it": die Eingabe schluckt sie für das Spiel (Input, preventDefault),
-      // der Browser drückt den Knopf dann nicht mehr selbst
-      else if (k === ' ' && !e.repeat) btn!.click();
-      return;
-    }
-    if (PLAY_KEYS.test(k) || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta') return;
-    this.stopAuto();
+    if (k !== 'Enter' && k !== ' ') this.stopAuto();
   }
 
   private streakLine(html: string) {
