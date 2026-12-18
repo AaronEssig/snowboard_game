@@ -24,7 +24,7 @@ Das Spiel 6.2.3 läuft mit dem neuen Worker unverändert weiter. Der alte Worker
 | Teil | Änderung |
 |---|---|
 | Pokale | Gold Platz 1-3, Silber 4-10, Bronze 11 bis B. B = min(100, max(25, aufgerundet 10 % der Teilnehmer des Tages)). Teilnehmer = Spieler mit Tagesbestwert > 0, ohne versteckte. Reihenfolge genau wie in der Liste "Today": Punkte, dann wer seinen letzten Lauf früher hatte, dann Kennung. |
-| Tagesabschluss | Beim ersten Request nach Mitternacht, der die Spieler-Tabelle liest oder schreibt (`/submit`, `/top`, `/me`, `/ghosts`, `/stats`), **vor** dem Schreiben. Wichtig, weil `players` nur den Bestwert des laufenden Tages hält: Der erste Lauf eines neuen Tages überschreibt ihn. Dazu zur Sicherheit ein Cron um 00:01 UTC. Fehlen Tage, werden höchstens die letzten 7 nachgeholt. Scheitert der Abschluss, nimmt `/submit` keine Läufe an (503), damit nichts überschrieben wird; nach 30 Minuten ohne Erfolg greift eine Notbremse (Abschnitt 8). |
+| Tagesabschluss | Beim ersten Request nach Mitternacht, der die Spieler-Tabelle liest oder schreibt (`/submit`, `/top`, `/me`, `/ghosts`, `/stats`), **vor** dem Schreiben. Wichtig, weil `players` nur den Bestwert des laufenden Tages hält: Der erste Lauf eines neuen Tages überschreibt ihn. Dazu zur Sicherheit ein Cron um 00:01, 00:06, 00:11, 00:16, 00:21 und 00:26 UTC (ist der Tag schon geschlossen, kostet jeder Aufruf eine Abfrage). Fehlen Tage, werden höchstens die letzten 7 nachgeholt. Scheitert der Abschluss, nimmt `/submit` keine Läufe an (503), damit nichts überschrieben wird; nach 30 Minuten ohne Erfolg (oder ab 00:30 UTC nach mindestens drei Fehlern über mindestens fünf Minuten) greift eine Notbremse (Abschnitt 8). |
 | Genau einmal | Ein Abschluss ist eine Transaktion (D1 `batch`): Marke in `trophy_days` mit Zufallswert anlegen (nur, wenn es sie noch nicht gibt), dann vergibt nur die Transaktion Pokale, deren Zufallswert in der Marke steht. Viele gleichzeitige Requests, mehrere Isolates oder Cron und Request zugleich: Pokale werden genau einmal vergeben (lokal getestet, auch mit zwei Servern auf einer Datenbank). Jeder Request schließt selbst (kein Warten auf einen anderen Request, der abbrechen könnte); `ctx.waitUntil` lässt den Abschluss zu Ende laufen, auch wenn der Spieler die Verbindung trennt. |
 | Erster Start | Beim allerersten Request mit v7 wird nur eine Marke für gestern gesetzt, ohne Pokale (die Daten von gestern können schon teilweise überschrieben sein). Die ersten Pokale gibt es für den Deploy-Tag, in der Nacht nach dem Deploy. Läufe vom Deploy-Tag vor dem Deploy zählen mit. |
 | Neue Felder | `tr` (Pokal-Summen) in `/top`, `/ghosts`, `/submit`; in der Liste "Today" `cuts` und `resetIn`; `"api": 7` in jeder Antwort, wenn die Pokale aktiv sind. Alte Felder bleiben gleich. |
@@ -34,7 +34,7 @@ Das Spiel 6.2.3 läuft mit dem neuen Worker unverändert weiter. Der alte Worker
 | Prüfen | Neue Spalte `players.day_secs` (Laufzeit des Laufs, der den Tagesbestwert setzt). `/stats` zeigt die heutigen Top 30 mit Punkten je Sekunde. Neue Tabelle `rejects`: abgewiesene Läufe je Tag und Grund, mit dem größten Wert. |
 | Grenzen | `MAX_SCORE` 150000 → 300000 (der beste echte Lauf hatte schon 148170). `MAX_PER_SEC` neu als Variable, Wert wie bisher 2500. Herleitung in Abschnitt 7. Die IP-Bremse zählt jetzt auch abgewiesene Läufe. |
 | Trichter | `POST /event` nimmt `dev` an (`d` Desktop, `m` Handy/Tablet) und zählt zusätzlich je Tag und Gerät (`funnel_dev`) und je Version und Gerät (`funnel_vdev`). Neue Ereignisse: `trophy_shown`, `trophy_won`, `trophy_claimed_next_day`, `tmr_shown`, `err`. Die IP-Bremse für Ereignisse bleibt. |
-| Statistik | `GET /stats` zusätzlich: `funnel_dev`, `funnel_vdev`, `trophy_days` (letzte 31), `today` (heutige Top 30, auch versteckte, mit `flag`, ohne Kennung `pid`), `rejects`, Stand des Tagesabschlusses (`closed`, `close_lag`, `close_fail`). |
+| Statistik | `GET /stats` zusätzlich: `funnel_dev`, `funnel_vdev`, `trophy_days` (letzte 31), `first_winners` (Spieler mit erstem Pokal je Tag), `today` (heutige Top 30, auch versteckte, mit `flag`, ohne Kennung `pid`), `rejects`, Stand des Tagesabschlusses (`closed`, `close_lag`, `close_fail`). |
 | Ohne Migration | Der neue Worker erkennt einmal je Isolate, ob `migrate-v7.sql` gelaufen ist. Wenn nicht, laufen alle alten Endpunkte genau wie bisher, die neuen Teile bleiben leer (kein `api`, kein `tr`, `/me` mit Nullen). Nach der Migration ist das spätestens nach einer Minute aktiv. Scheitert die Prüfung an einem D1-Fehler (nicht "Tabelle fehlt"), antworten `/me` und die Pokal-Liste mit 503 statt "nicht migriert" (das Spiel 7.0 versucht es dann später wieder, statt die Pokale für die Sitzung abzuschalten). |
 
 Geänderte Dateien (alle in `server/`): `src/worker.ts`, `schema.sql` (gleicher Endstand wie alte Datenbank + Migration, getestet), `wrangler.toml` (Grenzen, Cron), neu `migrate-v7.sql`, neu `test/`.
@@ -96,6 +96,7 @@ Ewige Pokal-Liste, Top 10. Reihenfolge: Gold, dann Silber, dann Bronze, bei Glei
 - `list` = die letzten 30 Pokale, neueste zuerst. `tier` 1 = Gold, 2 = Silber, 3 = Bronze. `n` = Spieler in der Tagesliste dieses Tages (das Spiel zeigt "#2 of 214 riders").
 - `yesterday` = Pokal von gestern oder `null`. `streak` = Tage mit Pokal hintereinander bis gestern.
 - `closed` = letzter geschlossener Tag. Das Spiel zeigt "gestern gewonnen" nur, wenn `closed` gestern ist.
+- Das Spiel 7.0 hängt `&d=<Tag des Spiels>` an (z. B. `/me?pub=…&d=2026-12-18`). Der Worker liest den Wert nicht; er sorgt nur dafür, dass nach Mitternacht keine Antwort von gestern aus dem Browser-Zwischenspeicher kommt.
 - Ungültige `pub`: 422 `{ "error": "pub" }`. Ohne Migration: Nullen, `closed: null`, kein `api`. Der alte Worker antwortet mit 404 (das Spiel 7.0 blendet die Pokal-Teile dann aus). D1-Fehler während der Prüfung auf die Migration: 503 `{ "error": "busy" }` (das Spiel fragt später wieder).
 
 ### POST /submit
@@ -125,6 +126,8 @@ Alles wie bisher, dazu (nur mit Migration):
   "funnel_dev": [{ "day": "2026-12-18", "dev": "m", "ev": "run1", "n": 40 }],
   "funnel_vdev": [{ "v": "7.0.0", "dev": "d", "ev": "play", "n": 120 }],
   "trophy_days": [{ "day": "2026-12-17", "entrants": 248, "bronze_rank": 25, "awarded": 25, "ts": 1797552060000, "skip": 0 }],
+  "first_winners": [{ "day": "2026-12-17", "n": 21 }],
+  "funnel_dev": [{ "day": "2026-12-18", "dev": "srv", "ev": "winner_back", "n": 6 }, "…"],
   "today": [{ "name": "Rider1234", "pub": "a1b2c3d4e5f6", "score": 95000, "secs": 70, "pps": 1357, "runs": 9, "first_ts": 1797500000000, "cg": 0, "flag": 0 }],
   "rejects": [{ "day": "2026-12-18", "reason": "pps", "n": 3, "top": 4100.5 }],
   "closed": "2026-12-17",
@@ -136,6 +139,9 @@ Alles wie bisher, dazu (nur mit Migration):
 
 - `closed` = letzter geschlossener Tag. `close_lag: true` heißt: gestern ist noch nicht geschlossen, `/submit` antwortet dann mit 503 (Abschnitt 8). Kurz nach Mitternacht kann das für Sekunden so sein, später nicht.
 - `close_fail` = letzter Fehler beim Abschluss (`day`, `since` in ms, `err`) oder `null`. Kommt nur aus dem Isolate, das gerade antwortet; andere Isolates können einen anderen Stand haben.
+- `first_winners`: je Pokal-Tag (letzte 31) die Zahl der Spieler, die an diesem Tag ihren **ersten** Pokal gewonnen haben (je Kennung der Bestenliste; hat ein Gast seine Pokale aufs Konto verschoben, zählt er beim Konto). Rückkehr der Gewinner am Tag danach = `winner_back` von Tag D+1 geteilt durch `first_winners` von Tag D (beides je Spieler).
+- `funnel_dev` mit `dev` = `srv`, `ev` = `winner_back` (Tag D+1): vom Server gezählt, nicht vom Spiel. Spieler, deren erster Pokal von Tag D ist und die an Tag D+1 mindestens einen Lauf eingetragen haben. Gezählt beim Abschluss von D+1, bevor Läufe von D+2 angenommen werden (nur wenn genau dieser Tag offen war, beim Nachholen mehrerer Tage nicht, und nur solange D+1 noch nicht geschlossen ist: Prüfung und Eintrag sind eine Anweisung, ein Isolate, das zu spät kommt, schreibt nichts). 0 heißt: keiner kam wieder. Scheitert die Zählung, fehlt nur dieser Wert, der Abschluss läuft trotzdem.
+- Nicht als Rückkehr lesen: `trophy_won` (einmal je Gerät, sobald der große Moment kommt, für einen Pokal beliebigen Alters; Geräte mit Spielstand von vor der Statistik schicken es nie) und `trophy_claimed_next_day / trophy_won` (Abholen geht nur im Fenster, das `trophy_won` auslöst, der Bruch liegt immer nahe 100 %). Sie zeigen, wie viele Geräte den Moment sehen und abholen.
 - `trophy_days[].skip = 1`: Tag ohne Pokale übersprungen (Notbremse oder von Hand gesetzte Marke). Die Start-Marke am ersten Tag hat `skip` 0 und `awarded` 0.
 
 `rejects.reason`: `score` (über `MAX_SCORE`), `secs` (Laufzeit außerhalb 25-400 s), `pps` (zu viele Punkte je Sekunde). `top` = größter abgewiesener Wert. Die Statistik-Seite (`stats-dashboard/`) zeigt die neuen Felder noch nicht; sie stehen im JSON.
@@ -216,7 +222,19 @@ npx wrangler d1 execute shred-park-lb --remote --command "PRAGMA table_info(play
 npx wrangler d1 execute shred-park-lb --remote --command "ALTER TABLE players ADD COLUMN day_secs REAL NOT NULL DEFAULT 0"   # legt nur day_secs an
 ```
 
-Danach Schritt 4 noch einmal. (Lokal nachgestellt: Datenbank mit `flag`, ohne `day_secs` → Datei bricht ab, der Einzelbefehl repariert.) Fehlt eine Tabelle, kann Schritt 3 gefahrlos wiederholt werden: Die Tabellen und Indizes stehen vor den zwei `ALTER TABLE` und werden nur angelegt, wenn sie fehlen.
+Danach Schritt 4 noch einmal. (Lokal nachgestellt: Datenbank mit `flag`, ohne `day_secs` → Datei bricht ab, der Einzelbefehl repariert.)
+
+Fehlt in Schritt 4 eine der neuen Tabellen, während `flag` schon da ist, hilft ein zweiter Lauf der ganzen Datei **nicht**: Sie läuft als ein Block, bricht bei `flag` ab und nimmt dabei auch die Tabellen davor zurück. Stattdessen die Datei ohne die zwei `ALTER TABLE` ausführen. Tabellen und Indizes werden darin nur angelegt, wenn sie fehlen; Vorhandenes bleibt unberührt.
+
+```bash
+sed '/^ALTER TABLE/d' migrate-v7.sql > migrate-v7-tables.sql   # Kopie ohne die zwei ALTER-TABLE-Zeilen (nur für diesen Fall, nicht committen)
+```
+
+```bash
+npx wrangler d1 execute shred-park-lb --remote --file=migrate-v7-tables.sql   # legt nur fehlende Tabellen und Indizes an
+```
+
+Danach Schritt 4 noch einmal. (Lokal nachgestellt: Datenbank ohne `rejects`: Die ganze Datei bricht ab und `rejects` fehlt weiter. Die Datei ohne `ALTER TABLE` legt `rejects` an, alle anderen Tabellen und Zeilen bleiben gleich.)
 
 **5. Worker deployen**
 
@@ -224,10 +242,10 @@ Danach Schritt 4 noch einmal. (Lokal nachgestellt: Datenbank mit `flag`, ohne `d
 npx wrangler deploy
 ```
 
-Lädt `src/worker.ts` mit den Einstellungen aus `wrangler.toml` hoch und trägt den Cron `1 0 * * *` ein. In der Ausgabe prüfen:
+Lädt `src/worker.ts` mit den Einstellungen aus `wrangler.toml` hoch und trägt den Cron `1,6,11,16,21,26 0 * * *` ein. In der Ausgabe prüfen:
 
 - bei den Variablen `CG_GAME_ID`, `MAX_SCORE`, `MAX_PER_SEC`, aber **kein** `TEST_CLOCK` (`TEST_CLOCK` würde die Uhr über einen Header einstellbar machen, nur für lokale Tests);
-- bei den Triggern `schedule: 1 0 * * *`;
+- bei den Triggern `schedule: 1,6,11,16,21,26 0 * * *`;
 - die D1-Bindung `DB` → `shred-park-lb`.
 
 `SALT` und `STATS_KEY` sind Secrets und bleiben, wie sie sind (nicht neu setzen, sonst ändern sich alle öffentlichen Kennungen bzw. der Statistik-Zugang).
@@ -252,13 +270,13 @@ Die letzte Zeile zeigt aus `/stats` nur den Stand des Tagesabschlusses. Erwartet
 
 `/submit` nicht mit erfundenen Läufen testen (die landen in der echten Liste). Stattdessen einen Lauf im Spiel fahren (6.2.3 live oder 7.0) und in `/top?period=day` nachsehen.
 
-**Cron prüfen:** Im Cloudflare-Dashboard beim Worker `shred-park-lb` unter Settings, Bereich Triggers (Cron Triggers), muss `1 0 * * *` stehen. Am Tag nach dem Deploy, nach 00:01 UTC:
+**Cron prüfen:** Im Cloudflare-Dashboard beim Worker `shred-park-lb` unter Settings, Bereich Triggers (Cron Triggers), muss `1,6,11,16,21,26 0 * * *` stehen. Am Tag nach dem Deploy, nach 00:01 UTC:
 
 ```bash
 npx wrangler d1 execute shred-park-lb --remote --command "SELECT day, entrants, bronze_rank, awarded, datetime(ts / 1000, 'unixepoch') AS closed_at FROM trophy_days ORDER BY day DESC LIMIT 3"
 ```
 
-Erwartet: eine Zeile für den Deploy-Tag mit `entrants` > 0, `bronze_rank` = B (mindestens 25), `awarded` = min(B, entrants), und `closed_at` kurz nach 00:00 UTC. Steht dort 00:01, hat der Cron geschlossen; steht dort eine frühere Zeit nach Mitternacht, war ein Request schneller (beides richtig). Danach zeigt `/top?period=trophies` die ersten Pokale, und `/me?pub=` eines Gewinners hat `yesterday`.
+Erwartet: eine Zeile für den Deploy-Tag mit `entrants` > 0, `bronze_rank` = B (mindestens 25), `awarded` = min(B, entrants), und `closed_at` kurz nach 00:00 UTC. Steht dort 00:01 (oder 00:06 … 00:26), hat der Cron geschlossen; steht dort eine frühere Zeit nach Mitternacht, war ein Request schneller (beides richtig). Danach zeigt `/top?period=trophies` die ersten Pokale, und `/me?pub=` eines Gewinners hat `yesterday`.
 
 **Täglicher Blick (1 Minute):** `/stats` öffnen (Statistik-Seite oder `curl` wie oben) und nachsehen:
 
@@ -285,7 +303,8 @@ Alternativ den alten Stand aus Git deployen (`server/` vom Commit des 6.2.3-Work
 
 - **Die neuen Tabellen und Spalten bleiben.** Nicht löschen: Der alte Worker benutzt sie nicht und läuft mit ihnen wie vorher (lokal getestet). Die Pokale bleiben erhalten.
 - Solange der alte Worker läuft: keine Pokale, versteckte Spieler sind wieder sichtbar (der alte Worker kennt `flag` nicht), die neuen Ereignisse (`trophy_*`, `tmr_shown`, `err`) bekommen 422, `/me` gibt 404. Das Spiel 7.0 blendet die Pokal-Teile dann aus.
-- Der Cron kann eingetragen bleiben; er ruft den alten Worker einmal am Tag auf, der hat dafür keinen Teil (nur ein Fehler im Log). Entfernen im Dashboard (Triggers) oder mit `crons = []` in `wrangler.toml` und Deploy.
+- **Spiel zurück auf 6.2.3** (unabhängig vom Worker): Das Spiel 6.2.3 kennt die vier neuen Felder im Spielstand nicht und schreibt ihn beim nächsten Speichern ohne sie (lokal und im Konto). Kommt danach wieder 7.0, weiß das Spiel nicht mehr, welche Pokale abgeholt sind: Jeder Spieler mit Pokalen sieht den großen Moment noch einmal und bekommt beim "Collect" bis zu 7 Belohnungen erneut (Kisten, Flakes; keine Punkte in der Liste). Die Pokale selbst liegen auf dem Server und gehen nicht verloren. Wer das vermeiden will, rollt nur zurück, wenn es wirklich nötig ist.
+- Der Cron kann eingetragen bleiben; er ruft den alten Worker sechsmal kurz nach Mitternacht auf, der hat dafür keinen Teil (nur ein Fehler im Log). Entfernen im Dashboard (Triggers) oder mit `crons = []` in `wrangler.toml` und Deploy.
 - **Wieder auf v7, wenn der alte Worker über mindestens eine Mitternacht (00:00 UTC) lief:** Vorher eine Marke für gestern setzen. Grund: Der alte Worker schließt nichts ab; wer nach Mitternacht gespielt hat, dessen Bestwert vom Vortag ist schon überschrieben. Ohne Marke würde v7 diesen Vortag mit einer unvollständigen Liste schließen (Spieler fehlen, andere rücken falsch auf). Schon **eine** Mitternacht reicht dafür. Lief der alte Worker nur innerhalb desselben UTC-Tages (zurück und wieder vor auf v7 vor 00:00 UTC), ist nichts zu tun.
 
 ```bash
@@ -362,13 +381,14 @@ Was ein entschlossener Schummler weiter kann: Mit einem eigenen Skript (die Orig
 ## 8. Bekannte Grenzen
 
 - **Tagesdaten nur bis zum nächsten Lauf:** `players` hält nur den Tagesbestwert des laufenden Tages. Der Worker schließt deshalb vor jedem Schreiben. Mehr als 7 Tage werden nicht nachgeholt.
-- **Abschluss scheitert:** Dann antwortet `/submit` mit 503 `busy` (lieber kein Lauf gespeichert als der Bestwert von gestern überschrieben), Listen laufen weiter. Das Spiel 6.2.3 versucht einen abgewiesenen Lauf nicht noch einmal; der Lauf fehlt dann in der Liste. Bei einem kurzen D1-Fehler ist das nach Sekunden vorbei. Scheitert der Abschluss in einem Isolate 30 Minuten lang ohne Unterbrechung (z. B. ein Fehler in einer Abfrage, ein D1-Limit), greift die **Notbremse**: gestern (und offene Tage davor) wird ohne Pokale als geschlossen markiert (`trophy_days.tok = 'skip'`, in `/stats` `skip` 1), danach gehen Läufe wieder. So bekommt nie ein Tag Pokale aus einer unvollständigen Liste, und der Server nimmt nicht tagelang keine Läufe an. Sehen: `/stats` (`close_lag`, `close_fail`), `wrangler tail` (Abschnitt 4). Wer nicht 30 Minuten warten will und den Tag aufgibt, setzt die Marke von Hand (SQL in Abschnitt 5, mit dem Tag von gestern); das wirkt sofort. Fällt D1 ganz aus, schreibt auch die Notbremse nichts; dann geht ohnehin kein Lauf.
+- **Abschluss scheitert:** Dann antwortet `/submit` mit 503 `busy` (lieber kein Lauf gespeichert als der Bestwert von gestern überschrieben), Listen laufen weiter. Das Spiel 6.2.3 versucht einen abgewiesenen Lauf nicht noch einmal; der Lauf fehlt dann in der Liste. Bei einem kurzen D1-Fehler ist das nach Sekunden vorbei. Scheitert der Abschluss in einem Isolate 30 Minuten lang ohne Unterbrechung (z. B. ein Fehler in einer Abfrage, ein D1-Limit), greift die **Notbremse**. Weil ein Isolate nicht ewig lebt und ein neues wieder bei null zählen würde, gilt zusätzlich nach der Uhr: Ab 00:30 UTC greift sie in einem Isolate schon nach mindestens drei Fehlern ohne Erfolg dazwischen, zwischen deren erstem und letztem mindestens fünf Minuten liegen (bis dahin hat der Cron es um 00:01, 00:06 ... 00:26 versucht). Ein kurzer D1-Ausfall von ein, zwei Minuten schließt so keinen vollständigen Tag ohne Pokale. Dann: gestern (und offene Tage davor) wird ohne Pokale als geschlossen markiert (`trophy_days.tok = 'skip'`, in `/stats` `skip` 1), danach gehen Läufe wieder. So bekommt nie ein Tag Pokale aus einer unvollständigen Liste, und der Server nimmt nicht tagelang keine Läufe an. Sehen: `/stats` (`close_lag`, `close_fail`), `wrangler tail` (Abschnitt 4). Wer nicht 30 Minuten warten will und den Tag aufgibt, setzt die Marke von Hand (SQL in Abschnitt 5, mit dem Tag von gestern); das wirkt sofort. Fällt D1 ganz aus, schreibt auch die Notbremse nichts; dann geht ohnehin kein Lauf.
 - **Gleichstand:** gleiche Punkte → wer seinen letzten Lauf (irgendeinen, nicht den Rekord-Lauf) früher hatte, steht vorn, dann die Kennung. So war die Liste "Today" schon in 6.2.3; Pokale folgen genau der Liste.
-- **Um Mitternacht:** Es zählt die Ankunft am Server. Ein Lauf, der um 23:59:58 endet und um 00:00:01 ankommt, zählt für den neuen Tag.
+- **Um Mitternacht:** Es zählt die Ankunft am Server. Ein Lauf, der um 23:59:58 endet und um 00:00:01 ankommt, zählt für den neuen Tag. Sehr selten: Ein Lauf, der im letzten Bruchteil einer Sekunde vor 00:00 UTC ankommt, wird gespeichert, während eine andere Anfrage den Tag schon schließt. Dann fehlt er bei den Pokalen dieses Tages (der Spieler bekommt den Pokal seines vorherigen Tagesbestwerts oder keinen). Nichts geht kaputt, der Tag wird nicht zweimal vergeben.
 - **Zwischenspeicher:** Listen 20 s, Pokal-Liste 60 s, `/me` 15 s. `cuts.n` und `cuts.b` kommen aus dem Speicher des Isolates (höchstens 20 s alt; nach einem Lauf, der sie ändern kann, im selben Isolate sofort neu).
-- **Gast → Konto** nur beim ersten Lauf mit Anmeldung auf dem Gerät des Gastes. Tage, an denen beide einen Pokal haben, bleiben getrennt. Die Bestwerte in `players` werden wie bisher nicht zusammengelegt.
+- **Gast → Konto** nur beim ersten Lauf mit Anmeldung auf dem Gerät des Gastes (Verschieben und Neurechnen der Summen in einer Transaktion; ein halb verschobener Stand von früher wird beim nächsten angemeldeten Lauf repariert). Tage, an denen beide einen Pokal haben, bleiben getrennt. Die Bestwerte in `players` werden wie bisher nicht zusammengelegt.
 - **Verstecken nach dem Abschluss** verteilt den Tag nicht neu (Abschnitt 6).
-- **Belohnung abholen (im Spiel):** Der Server merkt sich nicht, welcher Pokal schon abgeholt ist. Das Spiel 7.0 merkt es sich im Spielstand (`trophySeen`, mit dem Konto gespeichert). Ein Konto auf zwei Geräten, die beide den Pokal zeigen, bevor der Spielstand abgeglichen ist, kann die Belohnung zweimal bekommen; ebenso, wenn der Spielstand verloren geht. Je Abholen geben höchstens die 7 neuesten Pokale eine Belohnung (ältere zählen nur im Regal), damit nach langer Pause nicht 30 Kisten auf einmal kommen. Der Schaden bleibt klein (Kisten und Schneeflocken, keine Punkte in der Liste).
+- **Belohnung abholen (im Spiel):** Der Server merkt sich nicht, welcher Pokal schon abgeholt ist. Das Spiel 7.0 merkt es sich im Spielstand (`trophySeen`, mit dem Konto gespeichert). Ein Konto auf zwei Geräten, die beide den Pokal zeigen, bevor der Spielstand abgeglichen ist, kann die Belohnung zweimal bekommen; ebenso, wenn der Spielstand verloren geht. Je Abholen geben höchstens die 7 neuesten Pokale eine Belohnung (ältere zählen nur im Regal), damit nach langer Pause nicht 30 Kisten auf einmal kommen. Der Schaden bleibt klein (Kisten und Schneeflocken, keine Punkte in der Liste). Umgekehrt kann beim Anmelden eine Belohnung fehlen (nie doppelt), weil das Spiel nur ein "abgeholt bis" kennt: ein eigener, nie abgeholter Pokal des Kontos, der älter ist als der zuletzt abgeholte des Gastes, und ein Pokal des Gastes, der beim Verschieben unter das "abgeholt bis" des Kontos fällt. Beide bleiben im Regal und in den Zählern. Abhilfe später: "abgeholt" je Pokal am Server.
+- **Statuszeile kurz nach Mitternacht:** Die Tagesliste wird 20 s im Browser und 45 s im Spiel zwischengespeichert. Bis etwa eine Minute nach Mitternacht kann die Zeile über "Play" darum noch den Platz von gestern zeigen. Pokal-Moment und Belohnung hängen an `/me` und sind davon nicht betroffen.
 - **Kosten (Free-Plan, 5 Mio. gelesene, 100.000 geschriebene Zeilen am Tag):** Die Top 10 lesen etwa 20 Zeilen. Der eigene Platz (`me`) las bisher (6.2.3) **alle** Einträge des Zeitraums, bei "All time" also alle Spieler (wächst um etwa 220 am Tag). v7 zählt nur noch ab der eigenen Punktzahl aufwärts (Bereich im Index), liest also etwa so viele Zeilen wie der eigene Platz. Lokal gemessen mit 6000 Spielern (260 heute, 1500 diese Woche) für einen Spieler auf Platz 31 / 82 / 399: Tag 260 → 32, Woche 1500 → 82, All time 6000 → 399 gelesene Zeilen. Dazu für `cuts` einmal alle Teilnehmer des Tages (höchstens alle 20 s je Isolate). Der Tagesabschluss liest alle Teilnehmer zweimal und schreibt höchstens 100 Pokale. Bei heute ca. 250 Spielern und 1100 Läufen am Tag sind das unter 1 Mio. gelesene Zeilen. Jedes Ereignis mit `dev` schreibt 2 Zeilen mehr. Im Dashboard unter D1 → Metrics prüfen; wird es eng, `CUTS_MS` in `src/worker.ts` erhöhen.
 - **Statistik-Seite:** zeigt die neuen Felder noch nicht.
 - Beim lokalen Test mit zwei Servern auf einer Datenbank antworten um Mitternacht etwa 15-25 von 80 Anfragen mit 500/503 "database is locked" (lokales SQLite mit zwei Prozessen auf einer Datei). Bei D1 laufen Abfragen einer Datenbank nacheinander, das gibt es dort nicht. Die Vergabe stimmt in jedem Lauf.
@@ -404,7 +424,7 @@ Startet `wrangler dev --local` mit eigener Datenbank in einem Temp-Ordner (nie `
 
 | Fall | Was | Ergebnis |
 |---|---|---|
-| fresh | neue Datenbank aus `schema.sql`, 8 simulierte Tage mit bis zu 262 Spielern, Gleichstände, Mitternacht mit 31 gleichzeitigen Anfragen, erster Request eines neuen Tages ist ein Lauf, Tageswechsel im selben Isolate, versteckter Spieler (auch: belegt keine Ghost-Plätze, Pokale wandern nicht aufs Konto), Grenzen und `rejects`, Geräte-Trichter, Anmeldung mit selbst signiertem Nachweis (eigene Schlüssel-Adresse `CG_JWKS_URL`), Gast → Konto, falscher Nachweis, `/me` mit Serie, eigener Platz außerhalb der Top 10 in allen drei Listen, Pokal-Liste mit Platz außerhalb der Top 10, `trophy_totals` = Summe aus `trophies`, dauerhaft scheiternder Abschluss (503, nichts überschrieben, `/stats` zeigt es, nach 30 min Notbremse, danach wieder normal) | 496 ok, 0 Fehler |
+| fresh | neue Datenbank aus `schema.sql`, 8 simulierte Tage mit bis zu 262 Spielern, Gleichstände, Mitternacht mit 31 gleichzeitigen Anfragen, erster Request eines neuen Tages ist ein Lauf, Tageswechsel im selben Isolate, versteckter Spieler (auch: belegt keine Ghost-Plätze, Pokale wandern nicht aufs Konto), Grenzen und `rejects`, Geräte-Trichter, Anmeldung mit selbst signiertem Nachweis (eigene Schlüssel-Adresse `CG_JWKS_URL`), Gast → Konto, falscher Nachweis, `/me` mit Serie, eigener Platz außerhalb der Top 10 in allen drei Listen, Pokal-Liste mit Platz außerhalb der Top 10, `trophy_totals` = Summe aus `trophies`, dauerhaft scheiternder Abschluss (503, nichts überschrieben, `/stats` zeigt es, nach 30 min Notbremse, danach wieder normal), Notbremse nach der Uhr (ab 00:30 UTC: nach gut einer Minute Fehlern noch 503 und nichts übersprungen, nach fünf Minuten übersprungen), Reparatur eines halb verschobenen Gast-Kontos, Gast ohne Pokale schreibt keine Summen-Zeile, `first_winners`, `winner_back` (beim Abschluss gezählt, ein späterer Lauf ändert ihn nicht) | 526 ok, 0 Fehler |
 | migrated | Datenbank wie 6.2.3 mit Beispieldaten, dann `migrate-v7.sql` | 44 ok, 0 Fehler |
 | legacy | Datenbank wie 6.2.3 ohne Migration: alle alten Antworten gleich, neue Teile leer, eigener Platz außerhalb der Top 10 | 33 ok, 0 Fehler |
 | race2 | zwei Server auf einer Datenbank, 80 Anfragen um Mitternacht: Pokale genau einmal | 44 ok, 0 Fehler |
