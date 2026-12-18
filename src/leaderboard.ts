@@ -125,6 +125,11 @@ export class Leaderboard {
   private meJob: { pub: string; job: Promise<MeInfo | null> } | null = null;
   private troMemo: { pub: string; at: number; v: LbView } | null = null;
   private troJob: { pub: string; job: Promise<LbView | null> } | null = null;
+  /**
+   * zählt Eintragungen, die Pokale verschoben haben können: eine Antwort von /me oder der Pokal-Liste, die vorher losging,
+   * gilt nicht mehr (sie kann einen Pokal zeigen, der inzwischen beim Konto liegt)
+   */
+  private gen = 0;
 
   constructor() {
     let st: Store | null = null;
@@ -161,6 +166,17 @@ export class Leaderboard {
   /** Kennung des Kontos aus dem Spielstand nachreichen (das Spiel gibt sie, der Spielstand kann wechseln) */
   setSavedPub(fn: () => string) {
     this.savedPub = fn;
+  }
+
+  /**
+   * 7.0: pub ohne who von einem Gerät, auf dem noch nie 6.2 oder neuer lief (aus 6.1 oder älter): Sie kann die eines
+   * damals angemeldeten Kontos sein. Als "gehört jemand Unbekanntem" merken; der nächste Lauf setzt who neu.
+   */
+  distrustOld() {
+    if (this.st.pub && this.st.who === undefined) {
+      this.st.who = '?';
+      this.store();
+    }
   }
 
   /**
@@ -240,6 +256,15 @@ export class Leaderboard {
       });
       if (!res.ok) return;
       const d = await res.json();
+      // angemeldete Eintragung von einer anderen Kennung aus (z. B. erster Lauf nach dem Anmelden): Der Server hat dabei die
+      // Pokale des Gastes ins Konto verschoben. Gemerkte und laufende Pokal-Abfragen sind damit veraltet (nach Gast → Konto
+      // → Gast sähe der Gast sonst bis zu 5 Minuten einen Pokal, der schon beim Konto liegt)
+      if (token && typeof d.pub === 'string' && d.pub !== this.st.pub) {
+        this.gen++;
+        this.meMemo = null;
+        this.meJob = null;
+        this.troJob = null;
+      }
       if (typeof d.pub === 'string' && d.pub !== this.st.pub) {
         this.st.pub = d.pub;
         this.store();
@@ -250,10 +275,10 @@ export class Leaderboard {
       if (who === this.cgName) this.acct = acct;
       // 7.0: merken, wem pub gehört (Gast oder welches Konto), für die Pokale nach einem Abmelden
       if (typeof d.pub === 'string' && d.pub === this.st.pub) {
-        const owner = guest ? '' : acct ? (who as string) : undefined;
+        // '?': Besitzer unbekannt (z. B. während der Antwort abgemeldet); passt zu keinem Spieler, anders als ein fehlendes who
+        const owner = guest ? '' : acct ? (who as string) : '?';
         if (owner !== this.st.who) {
-          if (owner === undefined) delete this.st.who;
-          else this.st.who = owner;
+          this.st.who = owner;
           this.store();
         }
       }
@@ -401,12 +426,14 @@ export class Leaderboard {
   }
 
   private async fetchMe(pub: string): Promise<MeInfo | null> {
-    // Tag beim Absenden: eine Antwort, die kurz vor Mitternacht losging, gilt nicht für den neuen Tag
+    // Tag beim Absenden: eine Antwort, die kurz vor Mitternacht losging, gilt nicht für den neuen Tag. Der Tag steht auch in
+    // der Adresse, damit der Browser keine Antwort von gestern aus seinem Zwischenspeicher gibt (der Server liest nur pub)
     const day = dayKey(Date.now());
+    const gen = this.gen;
     try {
       const ctl = new AbortController();
       const to = setTimeout(() => ctl.abort(), 6000);
-      const res = await fetch(`${URL_BASE}/me?pub=${pub}`, { signal: ctl.signal });
+      const res = await fetch(`${URL_BASE}/me?pub=${pub}&d=${day}`, { signal: ctl.signal });
       clearTimeout(to);
       if (res.status === 404) {
         this.meOff = true;
@@ -429,10 +456,14 @@ export class Leaderboard {
         yesterday: entryOf(d.yesterday),
         streak: Math.max(0, Math.floor(Number(d.streak) || 0)),
         closed,
-        day: typeof d.day === 'string' ? d.day : '',
+        day: typeof d.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.day) ? d.day : '',
         resetIn: Math.max(0, Number(d.resetIn) || 0),
       };
-      this.meMemo = { pub, at: performance.now(), day, v };
+      // inzwischen ein anderer Spieler: die Antwort gehört dem vorigen
+      if (gen !== this.gen) return null;
+      // gemerkt für den älteren Tag von Gerät und Server: geht die Uhr des Geräts vor, gilt eine Antwort von vor dem
+      // Tagesabschluss nicht für den neuen Tag
+      this.meMemo = { pub, at: performance.now(), day: v.day && v.day < day ? v.day : day, v };
       return v;
     } catch {
       return null;
@@ -456,6 +487,7 @@ export class Leaderboard {
   }
 
   private async fetchTrophies(pub: string): Promise<LbView | null> {
+    const gen = this.gen;
     try {
       const q = new URLSearchParams({ period: 'trophies' });
       if (pub) q.set('me', pub);
@@ -475,6 +507,7 @@ export class Leaderboard {
       });
       const mt = d.me && typeof d.me.rank === 'number' ? trOf(d.me.tr) : undefined;
       const v: LbView = { online: true, rows, me: mt ? { rank: d.me.rank, score: mt.g + mt.s + mt.b, tr: mt } : null };
+      if (gen !== this.gen) return null;
       this.troMemo = { pub, at: performance.now(), v };
       return v;
     } catch {

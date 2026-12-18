@@ -18,7 +18,7 @@ import { Audio } from './audio';
 import { Hud } from './ui/hud';
 import { Menu, CrateResult } from './ui/menu';
 import { startMenuSnow } from './ui/menufx';
-import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, accountsHere, SaveData } from './save';
+import { load, save, flushCloud, linkCloud, cloudMoved, pauseCloud, accountsHere, neverLinked, SaveData } from './save';
 import { clearThumbs, setOutfitRenderer } from './rider/boardart';
 import { RiderRig } from './rider/rig';
 import { Ads, BannerSize } from './ads';
@@ -247,6 +247,8 @@ export class Game {
     };
     // Kennung des Kontos aus dem Spielstand: so kennt ein anderes Gerät die Pokale schon vor seinem ersten Lauf
     this.lb.setSavedPub(() => this.save.trophyPub);
+    // Gerät, auf dem noch nie 6.2 oder neuer lief: eine alte pub ohne Besitzer kann die eines damals angemeldeten Kontos sein
+    if (neverLinked()) this.lb.distrustOld();
     this.lb.setOnlyMe((name) => name === '' && accountsHere().length === 0);
     this.menu.onIdle = () => this.menuIdle();
     this.daily.onClaim = (double) => this.claimDaily(double);
@@ -919,15 +921,19 @@ export class Game {
     this.troSwitch(this.lb.trophies);
     this.menuStatus(this.lb.peek('day'));
     if (!load || !this.lb.trophyAsk) return;
+    // für wen gefragt wurde: kommt die Antwort für eine andere Kennung an, gehört sie nicht in diesen Spielstand
+    const key = this.lb.trophyKey;
     void Promise.all([this.lb.view('day'), this.lb.me()]).then(([v, me]) => {
       if (this.state !== 'menu' || this.save.runs === 0) return;
-      if (me) this.takeMe(me);
+      // während einer An- oder Abmeldung: Die Antwort kann zur vorigen Kennung gehören, der Spielstand wird gleich ersetzt
+      const busy = this.auth !== null || this.asking || this.lb.trophyKey !== key;
+      if (me && !busy) this.takeMe(me);
       this.troSwitch(this.lb.trophies);
       // peek: nur eine Liste von heute und mit der aktuellen Kennung
       this.menuStatus(v && this.lb.peek('day'));
       this.dayLabel();
       // ein noch nicht abgeholter Pokal: den Moment zeigen, sobald das Menü frei ist (/me kam nach dem ersten Blick)
-      if (me && unseen(me.list, this.save.trophySeen).length) this.menuIdle();
+      if (me && !busy && unseen(me.list, this.save.trophySeen).length) this.menuIdle();
     });
   }
 
@@ -1015,7 +1021,8 @@ export class Game {
       if (r.kind === 'crate') crates++;
     }
     if (list.length) this.save.trophySeen = list[0].day;
-    if (me) this.mergeMe(me);
+    // Zähler nur übernehmen, wenn die Kennung sicher zu diesem Spielstand gehört (nicht mitten in einer An- oder Abmeldung)
+    if (me && this.auth === null) this.mergeMe(me);
     this.persist();
     if (list.length) this.funnel?.hit('trophy_claimed_next_day');
     if (!this.troLate || !this.audio.trophy(true)) this.audio.buy();

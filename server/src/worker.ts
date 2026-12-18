@@ -14,7 +14,7 @@
 // Tagespokal (ab v7): Um 00:00 UTC schließt die Tagesliste ("Today"). Platz 1-3 Gold, 4-10 Silber, 11 bis B Bronze,
 // B = min(100, max(25, aufgerundet 10 % der Spieler des Tages)). Reihenfolge wie in der Liste (Punkte, dann wer früher
 // da war). Abgeschlossen wird beim ersten Request nach Mitternacht, der players liest oder schreibt (vor dem Schreiben,
-// damit kein Tagesbestwert von gestern überschrieben ist), und zur Sicherheit per Cron um 00:01 UTC.
+// damit kein Tagesbestwert von gestern überschrieben ist), und zur Sicherheit per Cron (00:01 bis 00:26 UTC, alle 5 Minuten).
 // Versteckte Spieler (players.flag = 1) erscheinen in keiner Liste und bekommen keine Pokale.
 //
 // Namen: CrazyGames-Name aus dem geprüften Anmelde-Nachweis (RS256, JWKS von CrazyGames),
@@ -306,14 +306,17 @@ async function closeThrough(env: Env, y: string, now: number) {
  * Geteilt durch first_winners von y-1 (/stats) ergibt das die Rückkehr der Gewinner am Tag danach, je Spieler gezählt.
  * Läuft vor dem Abschluss von y: bis dahin nimmt /submit keine Läufe des neuen Tages an, players.day ist also noch der
  * Stand von y. Nur eine Zählung, kein Teil des Abschlusses: scheitert sie, fehlt nur dieser Wert. Mehrere Isolates:
- * die erste Zählung bleibt (DO NOTHING), alle zählen dasselbe.
+ * die erste Zählung bleibt (DO NOTHING), alle zählen dasselbe. Hat ein anderes Isolate y inzwischen geschlossen
+ * (trophy_days hat y), zählt diese Abfrage nicht mehr: danach können schon Läufe des neuen Tages players.day
+ * überschrieben haben, die Zahl wäre zu klein. Prüfung und Eintrag sind eine Anweisung.
  */
 async function winnersBack(env: Env, y: string) {
   try {
     await env.DB.prepare(
       `INSERT INTO funnel_dev (day, dev, ev, n)
-       SELECT ?1, 'srv', 'winner_back', COUNT(*) FROM trophy_totals t JOIN players p ON p.pid = t.pid
-       WHERE t.first_day = ?2 AND t.g + t.s + t.b > 0 AND p.day = ?1
+       SELECT ?1, 'srv', 'winner_back', (SELECT COUNT(*) FROM trophy_totals t JOIN players p ON p.pid = t.pid
+         WHERE t.first_day = ?2 AND t.g + t.s + t.b > 0 AND p.day = ?1)
+       WHERE NOT EXISTS (SELECT 1 FROM trophy_days WHERE day = ?1)
        ON CONFLICT(day, dev, ev) DO NOTHING`,
     )
       .bind(y, addDays(y, -1))
@@ -849,7 +852,7 @@ export default {
     }
   },
 
-  /** Cron (wrangler.toml, 00:01 UTC): Tagesabschluss auch dann, wenn nach Mitternacht niemand spielt. Echte Zeit. */
+  /** Cron (wrangler.toml, 00:01 bis 00:26 UTC alle 5 Minuten): Tagesabschluss auch dann, wenn nach Mitternacht niemand spielt. Echte Zeit. */
   async scheduled(ctl: ScheduledController, env: Env): Promise<void> {
     await ensureClosed(env, ctl.scheduledTime);
   },

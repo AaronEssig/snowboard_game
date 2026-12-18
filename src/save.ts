@@ -95,6 +95,21 @@ let localKey = SAVE_KEY;
 let loadedFrom = SAVE_KEY;
 /** wer hier zuletzt gespielt hat (Kontoname, leer = Gast); fehlt = der Stand wurde noch nie mit der Plattform abgeglichen */
 const LINKED_KEY = 'shred-park-linked' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
+/** wie der Merker beim Start dieser Sitzung stand: null heißt, auf diesem Gerät lief noch nie 6.2 oder neuer */
+let linkedAtStart: string | null | undefined;
+function noteLinked() {
+  if (linkedAtStart !== undefined) return;
+  try {
+    linkedAtStart = localStorage.getItem(LINKED_KEY);
+  } catch {
+    linkedAtStart = '';
+  }
+}
+/** true, wenn auf diesem Gerät vor dieser Sitzung noch nie 6.2 oder neuer lief (dann weiß das Spiel nicht, wem alte Pokal-Daten gehören) */
+export const neverLinked = () => {
+  noteLinked();
+  return linkedAtStart === null;
+};
 /** in welches Konto der Stand von vor 6.2 auf diesem Gerät eingezogen ist */
 const OLD_KEY = 'shred-park-old' + ((import.meta.env.VITE_SAVE_SUFFIX as string | undefined) || '');
 /** welcher Gast-Stand im Speicher der Plattform lag, als sich mitten im Spiel jemand anmeldete (siehe seedMark) */
@@ -187,6 +202,7 @@ export function linkCloud(cur: SaveData, store: CloudStore, user: string | null)
   let guest: SaveData | null = null;
   // der Gast-Stand ist noch von vor 6.2, und er ist in dieses Konto eingezogen
   let old = false;
+  noteLinked();
   try {
     const legacy = localStorage.getItem(LINKED_KEY) === null;
     local = read(key);
@@ -379,6 +395,7 @@ export const DEFAULT_SAVE: SaveData = {
 const newSid = () => Math.random().toString(36).slice(2, 12);
 
 export function load(): SaveData {
+  noteLinked();
   try {
     // zuletzt hat hier ein Konto gespielt: mit dessen Stand anfangen (meist stimmt das, dann muss nach dem SDK-Start nichts umgebaut werden)
     const last = localStorage.getItem(LINKED_KEY);
